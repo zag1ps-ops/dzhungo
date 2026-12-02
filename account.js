@@ -50,7 +50,7 @@ function summary() {
   ALL_WORDS.forEach(w => { const r = stats.right[w.hz] || 0, x = stats.wrong[w.hz] || 0; if (r || x) words[w.hz] = [r, x, wordStage(w)]; });
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   return {
-    lessons: learnedCount(), stars: stats.stars || 0, right: sum(stats.right), wrong: sum(stats.wrong),
+    lessons: learnedReal(), green: greenTo(), stars: stats.stars || 0, right: sum(stats.right), wrong: sum(stats.wrong),
     know: WORDS.filter(w => wordStage(w) >= 2).length, learned: WORDS.filter(w => wordStage(w) === 3).length, total: WORDS.length,
     weak: weakWords().map(w => `${w.hz} ${w.py}`), pets: animals.filter(a => a.tamed && !a.born).map(a => a.word.hz), born: stats.born || 0,
     met: Object.keys(stats.met || {}).length, metTotal: PEOPLE.length, quests: stats.quests || 0, talks: stats.talks || 0,
@@ -67,6 +67,7 @@ async function cloudSync() {
     const res = await api({ a: "save", code: profile.code, name: profile.name, pass: profile.pass, save: packed, t: data.t,
       profile: { cn: profile.cn || "", cnPy: profile.cnPy || "", country: profile.country || "" }, sum: summary() });
     const tm = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    if (res && res.ok) applyGreen(res.green);
     syncNote = res && res.ok ? `☁ Сохранено в таблице учителя в ${tm}` : `☁ Таблица не приняла: ${ERR_TEXT[res && res.err] || "ошибка"}`;
   } catch (e) { syncNote = "☁ Нет связи с таблицей — прогресс сохранён на этом устройстве"; }
   syncing = false; updateNotes();

@@ -132,7 +132,17 @@ let teacher = localStorage.getItem(TEACH_KEY) === "1";
 const lessonWords = n => WORDS.filter(w => w.lesson === n);
 const known = w => (stats.right[w.hz] || 0) >= KNOW;
 function lessonLearned(n) { const ws = lessonWords(n); return ws.length > 0 && ws.every(known); }
-function learnedCount() { let n = 0; while (n < MAX_LESSON && lessonLearned(n + 1)) n++; return n; }
+const greenTo = () => Math.min(MAX_LESSON, Math.max(0, stats.green | 0));      // «зелёный свет» учителя из таблицы: уроки 1..N засчитаны
+function learnedReal() { let n = 0; while (n < MAX_LESSON && lessonLearned(n + 1)) n++; return n; }   // выучено самим ребёнком (для отчёта)
+function learnedCount() { let n = 0; while (n < MAX_LESSON && (n + 1 <= greenTo() || lessonLearned(n + 1))) n++; return n; }
+const greenWords = () => { const G = greenTo(), L = curLesson(); return G ? WORDS.filter(w => w.lesson > G && w.lesson <= L && !known(w)).concat(WORDS.filter(w => w.lesson > G && w.lesson <= L && known(w))) : []; };
+function applyGreen(n) {                // пришло из таблицы учителя
+  if (n === undefined || n === null) return;
+  n = Math.max(0, n | 0); if ((stats.green | 0) === n) return;
+  const before = learnedCount(); stats.green = n; lastLearned = learnedCount();
+  openGates(); updateHud(); saveGame();
+  if (n > 0) toast(`👩‍🏫 Учитель дал зелёный свет: уроки 1–${Math.min(n, MAX_LESSON)} засчитаны! ✅` + (learnedCount() > before ? "<br><small>Открылись новые места!</small>" : "") + (greenTo() >= MAX_LESSON ? "<br><small>Обязательных вопросов больше нет — играй спокойно</small>" : "<br><small>Вопросы — только по новым словам</small>"));
+}
 const curLesson = () => Math.min(MAX_LESSON, learnedCount() + 1);
 const unlocked = zone => teacher || ZONES[zone].lesson <= learnedCount();
 const maxNumber = () => [10, 30, 100, 300][Math.min(3, teacher ? 3 : learnedCount())];
@@ -429,7 +439,13 @@ function numberSet(n, max) {
   return shuffle([...out]);
 }
 function makeQuestion(kind) {
-  const L = curLesson(), pl = pool();
+  const L = curLesson(), pl = pool(), G = teacher ? 0 : greenTo(), fresh = G ? greenWords() : [];
+  const freshPh = G ? PHRASES.filter(p => p.lesson > G && p.lesson <= L) : [];
+  if (!kind && fresh.length) {                    // зелёный свет: спрашиваем только слова новых уроков
+    const kinds = ["listen", "listen", "hz2ru", "hz2ru", "ru2hz", "ru2hz", "hz2py"];
+    if (freshPh.length) kinds.push("phrase");
+    kind = kinds[rint(kinds.length)];
+  }
   if (!kind) {
     const kinds = ["listen", "listen", "hz2ru", "hz2ru", "ru2hz", "ru2hz", "hz2py", "number", "number"];
     if (L >= 2 || teacher) kinds.push("phrase");
@@ -442,11 +458,11 @@ function makeQuestion(kind) {
       prompt: apples ? "🍎".repeat(n) : "", speak: apples ? null : ans.hz, opts: numberSet(n, max).map(chineseNumber).map(x => ({ text: x.hz, py: x.py, ok: x.n === n })) };
   }
   if (kind === "phrase") {
-    const ph = PHRASES.filter(p => p.lesson <= (teacher ? MAX_LESSON : L)), w = ph[rint(ph.length)];
+    const ph = freshPh.length && fresh.length ? freshPh : PHRASES.filter(p => p.lesson <= (teacher ? MAX_LESSON : L)), w = ph[rint(ph.length)];
     const ds = distractors(w, NOPT - 1, d => d.ru !== w.ru, PHRASES);
     return { kind, word: w, title: "Что значит эта фраза?", prompt: w.hz, promptPy: w.py, sound: w.hz, small: true, opts: shuffle([w, ...ds]).map(x => ({ text: x.ru, ok: x === w })) };
   }
-  const w = pickWord(pl);
+  const w = pickWord(fresh.length ? fresh : pl);
   if (kind === "listen") {
     const ds = distractors(w, NOPT - 1, d => !sameSound(d, w), pl);
     return { kind, word: w, title: "Послушай и выбери слово", prompt: "", speak: w.hz, opts: shuffle([w, ...ds]).map(x => ({ text: x.hz, py: x.py, ok: x === w })) };
@@ -561,6 +577,7 @@ let sinceQuiz = 0;
 function countAction(b) {
   stats.actions++;
   if (secretOn()) return;
+  if (greenTo() && !greenWords().length) return;          // учитель засчитал все уроки — обязательных вопросов нет
   if (++sinceQuiz < quizGap()) return;
   sinceQuiz = 0;
   setTimeout(() => { if (!overlayOpen()) openQuiz(makeQuestion(), rewardFor(b)); }, 150);
@@ -962,6 +979,7 @@ function startGame() {
   started = true; document.body.classList.add("started"); saveSettings(); saveGame();
   setMusic(music.on);
   lock(); say("你好"); updateHud();
+  setTimeout(() => typeof cloudSync === "function" && cloudSync(), 3000);   // сразу узнать «зелёный свет» из таблицы
 }
 $("playBtn").onclick = startGame;
 let newArmed = false;

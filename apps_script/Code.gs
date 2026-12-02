@@ -16,6 +16,7 @@ const ONLY_LIST = false;     // true — входить могут только 
 const MAX_STUDENTS = 40;     // защита от лишних записей: не больше стольких учеников в одном классе
 // =========================================================================
 
+const GREEN_HEAD = "Зелёный свет до урока (впишите число: 3 = уроки 1–3 пройдены)";
 const SH = { students: "Ученики", report: "Отчёт", words: "Слова", log: "Журнал", saves: "Сохранения" };
 const CHUNK = 45000, MAX_CHUNKS = 8;
 const NAME_RE = /^[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё -]{0,19}$/;
@@ -63,7 +64,8 @@ function handle(req) {
   if (!/^[0-8]{3}$/.test(String(req.pass || ""))) return { ok: false, err: "bad" };
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const st = sheet(ss, SH.students, ["Класс", "Имя", "Китайское имя", "Пиньинь", "Страна", "Пароль (хеш) — сотрите, чтобы сбросить", "Первый вход", "Последний раз"]);
+  const st = sheet(ss, SH.students, ["Класс", "Имя", "Китайское имя", "Пиньинь", "Страна", "Пароль (хеш) — сотрите, чтобы сбросить", "Первый вход", "Последний раз", GREEN_HEAD]);
+  if (st.getRange(1, 9).getValue() !== GREEN_HEAD) st.getRange(1, 9).setValue(GREEN_HEAD).setFontWeight("bold").setBackground("#CDEBC0");   // столбец появится и в старой таблице
   const rows = st.getDataRange().getValues();
   let r = -1;
   for (let i = 1; i < rows.length; i++) if (normCode(rows[i][0]) === normCode(cls) && normName(rows[i][1]) === normName(name)) { r = i; break; }
@@ -97,17 +99,18 @@ function handle(req) {
     if (p.cn) st.getRange(r + 1, 3, 1, 3).setValues([[cell(p.cn, 8), cell(p.cnPy, 30), c]]);
     rows[r][2] = p.cn || rows[r][2]; rows[r][3] = p.cnPy || rows[r][3]; rows[r][4] = c || rows[r][4];
   }
+  const green = num(rows[r][8], 99);       // «зелёный свет»: уроки 1..green учитель засчитал — вопросы по ним не задаются
   const profile = { name: who.name, cn: String(rows[r][2] || ""), cnPy: String(rows[r][3] || ""),
     country: { "Россия": "ru", "Беларусь": "by", "Китай": "cn" }[rows[r][4]] || "" };
 
-  if (req.a === "login") return { ok: true, isNew, profile, save: readSave(ss, who) };
-  if (req.a === "profile") return { ok: true };
+  if (req.a === "login") return { ok: true, isNew, profile, green, save: readSave(ss, who) };
+  if (req.a === "profile") return { ok: true, green };
   if (req.a === "save") {
     const save = String(req.save || "");
     if (save.length > CHUNK * MAX_CHUNKS || !/^[jz]:/.test(save)) return { ok: false, err: "bad" };
     writeSave(ss, who, save);
     if (req.sum && typeof req.sum === "object") { writeReport(ss, who, profile, req.sum); writeWords(ss, who, req.sum); writeLog(ss, who, req.sum); }
-    return { ok: true };
+    return { ok: true, green };
   }
   return { ok: false, err: "bad" };
 }
