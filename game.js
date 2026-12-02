@@ -211,7 +211,7 @@ function respawn() {
   if (b) player.pos.set(b[0], b[1] + 0.01, b[2]); else player.pos.set(SPAWN.x, groundAt(SPAWN.x, SPAWN.z) + 0.01, SPAWN.z);
   player.vel.set(0, 0, 0);
 }
-function syncCamera() { camera.position.set(player.pos.x, player.pos.y + 1.62, player.pos.z); camera.rotation.set(player.pitch, player.yaw, 0, "YXZ"); }
+function syncCamera() { camera.position.set(player.pos.x, player.pos.y + 1.62, player.pos.z); camera.rotation.set(player.pitch, player.yaw, 0, "YXZ"); if (third) thirdCam(); }
 
 // =====================================================================
 // 7. Животные
@@ -388,7 +388,7 @@ function updateHud() {
   $("stats").innerHTML = `<b>${ZONES[curZone].ru} ${ZONES[curZone].hz}</b>` +
     (done ? `<br>Все уроки выучены ⭐` : `<br>Урок ${L}: ${"★".repeat(k)}${"☆".repeat(ws.length - k)} ${k}/${ws.length}`) +
     `<br>Питомцы: ${pets} / ${animals.length}` + (stats.streak > 1 ? `<br>Серия: ${stats.streak} 🔥` : "") +
-    `<br>⭐ ${stats.stars || 0}` + (giant.active ? "<br><b style='color:#ff6b5a'>Великан идёт!</b>" : "") + (teacher ? "<br><span style='color:#9fd28a'>👩‍🏫 режим учителя</span>" : "") + (secretOn() ? "<br><span style='color:#c9a8ff'>🤫 без вопросов</span>" : "") +
+    `<br>⭐ ${starBal()}` + (giant.active ? "<br><b style='color:#ff6b5a'>Великан идёт!</b>" : "") + (teacher ? "<br><span style='color:#9fd28a'>👩‍🏫 режим учителя</span>" : "") + (secretOn() ? "<br><span style='color:#c9a8ff'>🤫 без вопросов</span>" : "") +
     (questLine() ? `<br><span class="qline">${questLine()}</span>` : "");
   $("food").innerHTML = FOODS.map(f => `<div class="fi${food[f.key] ? "" : " zero"}" title="${f.hz} ${f.py} — ${f.ru}"><span>${f.icon}</span> <b>${f.hz}</b> ${food[f.key] || 0}</div>`).join("");
 }
@@ -684,7 +684,7 @@ function aimRay() { camera.updateMatrixWorld(); ray.setFromCamera(mode === "mc" 
 function voxelHit() {
   const r = aimRay(), o = r.origin, d = r.direction;
   let prev = null;
-  for (let t = 0; t <= REACH; t += 0.02) {
+  for (let t = 0; t <= REACH + camBack(); t += 0.02) {
     const x = Math.floor(o.x + d.x * t), y = Math.floor(o.y + d.y * t), z = Math.floor(o.z + d.z * t);
     if (prev && prev[0] === x && prev[1] === y && prev[2] === z) continue;
     if (get(x, y, z)) return { x, y, z, prev, dist: t };
@@ -696,7 +696,7 @@ function entityHit() {
   aimRay();
   const objs = animals.map(a => a.g).concat(decorObjs, people.map(p => p.g)); if (giant.g.visible) objs.push(giant.g);
   const hits = ray.intersectObjects(objs, true).filter(h => !h.object.isSprite);
-  if (!hits.length || hits[0].distance > REACH + 4) return null;
+  if (!hits.length || hits[0].distance > REACH + 4 + camBack()) return null;
   let o = hits[0].object; while (o && !o.userData.word) o = o.parent;
   return o ? { obj: o, dist: hits[0].distance } : null;
 }
@@ -850,7 +850,7 @@ function closePick(val) {
 }
 $("pickCancel").onclick = () => closePick();
 function openChest(from) { openInv(from); }        // экран «Инвентарь» — в craft.js
-function closeChest() { $("chest").classList.remove("show"); invFrom = null; if (!overlayOpen()) lock(); }
+function closeChest() { $("chest").classList.remove("show", "shop"); invFrom = null; shopTry = {}; refreshPlayerModel(); if (!overlayOpen()) lock(); }
 $("chestBtn").onclick = () => $("chest").classList.contains("show") ? closeChest() : (active() && openChest());
 $("chestClose").onclick = closeChest;
 
@@ -1015,6 +1015,7 @@ document.addEventListener("keydown", e => {
   }
   if (e.code === "KeyE" && started && !quiz && !pick && !$("start").classList.contains("show")) { $("chest").classList.contains("show") ? closeChest() : active() && openChest(); return; }
   if (e.code === "KeyM" && started) { setMusic(!music.on); return; }
+  if (e.code === "KeyV" && started && !overlayOpen()) { setThird(!third); return; }
   if (e.code === "KeyK" && started && !pick && !$("start").classList.contains("show")) { $("book").classList.contains("show") ? closeBook() : active() && openBook(); return; }
   if (MOVE_KEYS.includes(e.code)) e.preventDefault();
   if (!active()) return;
@@ -1070,7 +1071,7 @@ function loop() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   if (active()) updatePlayer(dt);
   syncCamera();
-  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t);
+  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t); updatePlayerModel(dt);
   if (active()) { stats.sec = (stats.sec || 0) + dt; bumpToday(true, dt); }
   if ((cropT += dt) > 0.5) { cropT = 0; updateCrops(); }
   clouds.position.x = (t * 0.4) % 40;

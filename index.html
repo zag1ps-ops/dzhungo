@@ -70,6 +70,8 @@
   body.touch #modeHint { display: none; }
   body.touch .slot { width: min(40px, calc((100vw - 76px) / 10)); height: min(40px, calc((100vw - 76px) / 10)); margin: 1px; }
   body.touch .slot.sel { margin: 0; }
+  body.touch #topBtns { gap: 4px; }
+  body.touch #topBtns .btn { font-size: 17px; padding: 3px 6px; }
   body.touch #moreBtn { width: min(46px, calc((100vw - 76px) / 10 + 6px)); margin-left: 2px; font-size: 20px; }
   body.touch #stats { font-size: 13px; }
   body.touch .fi { font-size: 12px; }
@@ -149,6 +151,29 @@
   .recipe small { color: #c9c3d6; font-size: 12px; }
   #moreBtn { width: 48px; margin-left: 4px; background: #3a3a3a; border: 3px solid #151515; color: #fff; font-size: 26px; font-weight: bold; cursor: pointer; padding: 0; font-family: inherit; }
   #barRow { display: flex; align-items: stretch; }
+  #invTabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  #invTabs .btn { font-size: 18px; padding: 5px 12px; opacity: 0.6; }
+  #invTabs .btn.on { opacity: 1; background: #5B8C2A; }
+  #shopView { display: none; grid-column: span 2; text-align: left; }
+  #chest.shop #shopView { display: block; }
+  #chest.shop #chestNote { display: none; }
+  #chest.shop .invMain, #chest.shop .invCraft { display: none; }
+  #shopStars { color: #F2D06B; font-size: 18px; margin: 6px 0; }
+  #shopMsg { color: #9fd28a; min-height: 24px; margin-bottom: 4px; }
+  #shopMsg .btn { font-size: 16px; padding: 4px 12px; margin-left: 6px; }
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; }
+  .scard { background: #3a3a3a; border: 2px solid #555; color: #fff; padding: 5px 4px; cursor: pointer; font-family: inherit; text-align: center; display: flex; flex-direction: column; gap: 1px; }
+  .scard:hover { border-color: #fff; }
+  .scard b { font-size: 20px; font-weight: normal; }
+  .scard small { color: #F2D06B; font-size: 12px; min-height: 14px; }
+  .scard i { color: #c9c3d6; font-size: 11px; font-style: normal; line-height: 1.2; }
+  .scard .st { margin-top: 3px; font-size: 13px; color: #fff; background: #2a2a2a; padding: 1px 0; }
+  .scard.worn { border-color: #8fe05a; } .scard.worn .st { background: #3B6E2C; }
+  .scard.tried { border-color: #F2D06B; box-shadow: 0 0 0 2px #F2D06B inset; }
+  #shopHair, #shopHairCol { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
+  .chip { font-size: 14px; padding: 3px 10px; } .chip.on { background: #5B8C2A; }
+  .sw { width: 34px; height: 34px; padding: 0; border: 3px solid #555; } .sw.on { border-color: #fff; }
+  @media (max-width: 760px) { #shopView { grid-column: auto; } .sgrid { grid-template-columns: repeat(3, 1fr); } }
   #sleepFade { position: fixed; inset: 0; background: #05060f; opacity: 0; pointer-events: none; transition: opacity 0.9s; z-index: 40; }
   #sleepFade.on { opacity: 0.94; }
   @media (max-width: 760px) {
@@ -213,6 +238,7 @@
 <div id="topBtns">
   <button class="btn" id="bookBtn" title="Книга слов и знакомых (K)">📖</button>
   <button class="btn" id="chestBtn" title="Инвентарь, броня, крафт (E)">🎒</button>
+  <button class="btn" id="viewBtn" title="Вид со стороны (V)">👁</button>
   <button class="btn" id="musicBtn" title="Музыка (M)">🎵</button>
   <button class="btn" id="pauseBtn" title="Пауза (Esc)">⏸</button>
 </div>
@@ -303,16 +329,20 @@
 <div id="pick" class="overlay"><div class="panel"><div id="pickTitle"></div><div id="pickOpts"></div><button class="btn" id="pickCancel">Отмена</button></div></div>
 
 <div id="chest" class="overlay"><div class="panel">
-  <div class="invHead"><h1 style="font-size:26px;margin:0">🎒 Инвентарь</h1><button class="btn red" id="chestClose">✕ Закрыть</button></div>
+  <div class="invHead"><div id="invTabs"><button class="btn on" data-t="inv">🎒 Инвентарь</button><button class="btn" data-t="shop">👗 Наряды · магазин ⭐</button></div><button class="btn red" id="chestClose">✕ Закрыть</button></div>
   <div id="chestNote"></div>
   <div class="invCols">
     <div class="invMe"><div class="ih">Я 我 wǒ</div><canvas id="pvCanvas" width="150" height="200"></canvas>
-      <div id="skinRow"><button class="btn" id="skinPrev">◀</button><span id="skinName"></span><button class="btn" id="skinNext">▶</button></div>
+      <div id="skinRow"><span id="skinName"></span></div>
       <div id="armorSlots"></div><div id="armorNote" class="small"></div></div>
     <div class="invMain"><div class="ih">Инвентарь</div><div id="chestGrid"></div>
       <div class="ih">Быстрый доступ (панель внизу)</div><div id="invBar"></div></div>
     <div class="invCraft"><div class="ih">Крафт 合成 héchéng</div><div id="craftNote" class="small"></div><div id="craftList"></div>
       <button class="btn" id="takeWb" style="display:none;margin-top:8px">🎒 Забрать верстак</button></div>
+    <div id="shopView"><div id="shopStars"></div><div id="shopMsg"></div>
+      <div class="ih">Наряды 衣服 yīfu</div><div id="shopOutfits" class="sgrid"></div>
+      <div class="ih">Аксессуары</div><div id="shopAccs" class="sgrid"></div>
+      <div class="ih">Причёска 头发 tóufa (бесплатно)</div><div id="shopHair"></div><div id="shopHairCol"></div></div>
   </div>
 </div></div>
 <div id="sleepFade"></div>
@@ -327,15 +357,16 @@
 <div id="end" class="overlay"><div class="panel"><h1 id="endTitle"></h1><div id="endText" style="font-size:18px;margin-bottom:14px;line-height:1.5"></div><button class="btn red" id="endBtn">Играть дальше</button></div></div>
 
 <script src="lib/three.min.js"></script>
-<script src="config.js?v=0.5.2"></script>
-<script src="words.js?v=0.5.2"></script>
-<script src="models.js?v=0.5.2"></script>
-<script src="people.js?v=0.5.2"></script>
-<script src="names.js?v=0.5.2"></script>
-<script src="world.js?v=0.5.2"></script>
-<script src="game.js?v=0.5.2"></script>
-<script src="talk.js?v=0.5.2"></script>
-<script src="craft.js?v=0.5.2"></script>
-<script src="account.js?v=0.5.2"></script>
+<script src="config.js?v=0.6.2"></script>
+<script src="words.js?v=0.6.2"></script>
+<script src="models.js?v=0.6.2"></script>
+<script src="people.js?v=0.6.2"></script>
+<script src="names.js?v=0.6.2"></script>
+<script src="world.js?v=0.6.2"></script>
+<script src="game.js?v=0.6.2"></script>
+<script src="talk.js?v=0.6.2"></script>
+<script src="craft.js?v=0.6.2"></script>
+<script src="outfits.js?v=0.6.2"></script>
+<script src="account.js?v=0.6.2"></script>
 </body>
 </html>

@@ -290,7 +290,7 @@ function openBook(tab) {
     const tr = Object.values(stats.right).reduce((a, b) => a + b, 0), tw = Object.values(stats.wrong).reduce((a, b) => a + b, 0);
     const know = WORDS.filter(w => wordStage(w) >= 2).length, learned = WORDS.filter(w => wordStage(w) === 3).length;
     box.innerHTML = `<div class="prog">
-      <div>⭐ Звёзды 星星: <b>${stats.stars || 0}</b> <small>(скоро — магазин нарядов)</small></div>
+      <div>⭐ Звёзды 星星: <b>${starBal()}</b> <small>(всего заработано ${stats.stars || 0}; магазин нарядов — 🎒 → 👗)</small></div>
       <div>📚 Уроков выучено: <b>${learnedCount()} из ${MAX_LESSON}</b></div>
       <div>★★ Слов знаю: <b>${know}</b> · ★★★ выучено: <b>${learned}</b> из ${WORDS.length}</div>
       <div>✅ Верных ответов: <b>${tr}</b> · ошибок: ${tw}</div>

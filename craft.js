@@ -35,12 +35,12 @@ const armorCount = () => ARMOR_SLOTS.filter(s => equip()[s.key]).length;
 
 // ---------- Скины (бесплатные) ----------
 const SKINS = [
-  { hz: "蓝", ru: "синий", cfg: { hairStyle: "short", shirt: "#3A6EA5", pants: "#2E3A55" } },
-  { hz: "红", ru: "красный", cfg: { hairStyle: "short", shirt: "#C8302A", sleeve: "#F2C230", pants: "#1E1E22" } },
-  { hz: "熊猫", ru: "панда", cfg: { hairStyle: "short", shirt: "#F4F4F0", sleeve: "#1E1E1E", pants: "#1E1E1E" } },
-  { hz: "粉", ru: "розовый", cfg: { hairStyle: "long", hair: "#3A2A1A", shirt: "#E85A7A", pants: "#8E1A4A", dress: "#E85A7A" } },
-  { hz: "绿", ru: "зелёный", cfg: { hairStyle: "buns2", hair: "#3A2A1A", shirt: "#2F8A5B", pants: "#1E3A2E" } },
-  { hz: "黑", ru: "чёрный", cfg: { hairStyle: "bun", shirt: "#2A2A33", pants: "#2A2A33", shoes: "#111111" } },
+  { hz: "蓝", py: "lán", ru: "синий", cfg: { hairStyle: "short", shirt: "#3A6EA5", pants: "#2E3A55" } },
+  { hz: "红", py: "hóng", ru: "красный", cfg: { hairStyle: "short", shirt: "#C8302A", sleeve: "#F2C230", pants: "#1E1E22" } },
+  { hz: "熊猫", py: "xióngmāo", ru: "панда", cfg: { hairStyle: "short", shirt: "#F4F4F0", sleeve: "#1E1E1E", pants: "#1E1E1E" } },
+  { hz: "粉", py: "fěn", ru: "розовый", cfg: { hairStyle: "long", hair: "#3A2A1A", shirt: "#E85A7A", pants: "#8E1A4A", dress: "#E85A7A" } },
+  { hz: "绿", py: "lǜ", ru: "зелёный", cfg: { hairStyle: "buns2", hair: "#3A2A1A", shirt: "#2F8A5B", pants: "#1E3A2E" } },
+  { hz: "黑", py: "hēi", ru: "чёрный", cfg: { hairStyle: "bun", shirt: "#2A2A33", pants: "#2A2A33", shoes: "#111111" } },
 ];
 const skinIdx = () => ((stats.skin | 0) % SKINS.length + SKINS.length) % SKINS.length;
 
@@ -84,7 +84,7 @@ function openInv(from) {
   releaseMouse();
   $("chest").classList.add("show");
   $("chestNote").innerHTML = invFrom ? "🔨 Верстак 工作台 gōngzuòtái — делай вещи!" : `Нажми блок — он встанет в ячейку ${sel + 1} внизу`;
-  renderInv(); pvStart();
+  pvStart(); setInvTab("inv");      // вкладки и магазин — outfits.js
 }
 function renderInv() {
   const secret = secretOn();
@@ -134,7 +134,7 @@ function renderInv() {
     as.appendChild(d);
   }
   $("armorNote").innerHTML = armorCount() ? `Броня: +${armorCount()} ❤️ в бою` : "Брони нет";
-  const sk = SKINS[skinIdx()]; $("skinName").innerHTML = `${sk.hz} ${sk.ru}`;
+  const sk = outfitOf(curOutfit()); $("skinName").innerHTML = `${sk.hz} ${sk.ru.split(" — ")[0]}`;
   // справа: крафт
   const wbOk = !!invFrom || nearWorkbench(), list = $("craftList"); list.innerHTML = "";
   $("craftNote").innerHTML = wbOk ? "🔨 Верстак рядом — можно всё" : "Без верстака — только доски и сам верстак. Поставь 工作台 и нажми на него";
@@ -149,8 +149,6 @@ function renderInv() {
   }
   $("takeWb").style.display = invFrom ? "" : "none";
 }
-$("skinPrev").onclick = () => { stats.skin = skinIdx() - 1; pvBuild(); renderInv(); };
-$("skinNext").onclick = () => { stats.skin = skinIdx() + 1; pvBuild(); renderInv(); };
 $("takeWb").onclick = () => { if (!invFrom) return; const { x, y, z } = invFrom; if (get(x, y, z) === ID.workbench) { setB(x, y, z, 0); inv[ID.workbench]++; rebuild(); updateHud(); toast("🎒 +1 工作台 — верстак в инвентаре"); } invFrom = null; renderInv(); };
 
 // ---------- Фигурка игрока (свой маленький рендер, работает только пока окно открыто) ----------
@@ -165,7 +163,7 @@ function armorExtra(g, parts, head) {
 function pvBuild() {
   if (!pv) return;
   if (pv.model) { pv.sc.remove(pv.model); pv.model.traverse(o => o.geometry && o.geometry.dispose()); }
-  const h = makeHuman(Object.assign({ skin: "#EBC7A4" }, SKINS[skinIdx()].cfg, { extra: armorExtra }));
+  const h = makeHuman(previewCfg());           // наряд, причёска, броня, аксессуар (outfits.js)
   h.parts.arms[0].rotation.x = 0.15; h.parts.arms[1].rotation.x = -0.15;
   h.g.rotation.y = pv.rot; pv.sc.add(h.g); pv.model = h.g;
 }
