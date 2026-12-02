@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#8DB4DE">
-<title>Джунго 中国 — учим китайский</title>
+<title>中国 Zhōngguó — Китай · учим китайский</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Trebuchet MS", Arial, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none; }
   canvas { display: block; touch-action: none; }
@@ -93,6 +93,10 @@
   #start .panel, #pause .panel, #end .panel { width: 640px; max-width: 94vw; text-align: center; }
   h1 { margin: 0 0 4px; font-size: 40px; color: #ffe066; text-shadow: 3px 3px #000; }
   h1 .zh { color: #ff6b5a; }
+  .logo { margin: 0 0 8px; line-height: 1.05; }
+  .logo .zh { display: block; font-size: 72px; color: #ff6b5a; text-shadow: 4px 4px #000; letter-spacing: 6px; }
+  .logo .py { display: block; font-size: 26px; color: #ffe066; text-shadow: 2px 2px #000; margin-top: 2px; }
+  .logo .ru { display: block; font-size: 20px; color: #fff; text-shadow: 2px 2px #000; margin-top: 2px; }
   .sub { color: #ddd; margin-bottom: 10px; }
   .row { margin: 10px 0; }
   input[type=text], input[type=password] { font-size: 18px; padding: 6px 10px; border: 3px solid #2a2a2a; background: #eee; font-family: inherit; width: 200px; }
@@ -182,8 +186,8 @@
 </div>
 
 <div id="start" class="overlay show"><div class="panel">
-  <h1>Джунго <span class="zh">中国</span></h1>
-  <div class="sub">Zhōngguó — Китай из блоков. Строй, корми животных, учи китайские слова.<br>Выучишь урок — откроется новая часть мира!</div>
+  <h1 class="logo"><span class="zh">中国</span><span class="py">Zhōngguó</span><span class="ru">Китай</span></h1>
+  <div class="sub">Китай из блоков. Строй, корми животных, учи китайские слова.<br>Выучишь урок — откроется новая часть мира!</div>
 
   <div id="stepWho" class="step">
     <div class="row" style="font-size:20px">Кто играет?</div>
@@ -269,14 +273,14 @@
 <div id="end" class="overlay"><div class="panel"><h1 id="endTitle"></h1><div id="endText" style="font-size:18px;margin-bottom:14px;line-height:1.5"></div><button class="btn red" id="endBtn">Играть дальше</button></div></div>
 
 <script src="lib/three.min.js"></script>
-<script src="config.js?v=0.4.0"></script>
-<script src="words.js?v=0.4.0"></script>
-<script src="models.js?v=0.4.0"></script>
-<script src="people.js?v=0.4.0"></script>
-<script src="names.js?v=0.4.0"></script>
-<script src="world.js?v=0.4.0"></script>
-<script src="game.js?v=0.4.0"></script>
-<script src="talk.js?v=0.4.0"></script>
-<script src="account.js?v=0.4.0"></script>
+<script src="config.js?v=0.4.2"></script>
+<script src="words.js?v=0.4.2"></script>
+<script src="models.js?v=0.4.2"></script>
+<script src="people.js?v=0.4.2"></script>
+<script src="names.js?v=0.4.2"></script>
+<script src="world.js?v=0.4.2"></script>
+<script src="game.js?v=0.4.2"></script>
+<script src="talk.js?v=0.4.2"></script>
+<script src="account.js?v=0.4.2"></script>
 </body>
 </html>

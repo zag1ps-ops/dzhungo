@@ -354,7 +354,7 @@ function victory() {
   giant.active = false; giant.fight = false; giant.leaving = true; $("bossbar").style.display = "none";
   for (let i = 0; i < 6; i++) setTimeout(() => beep(600 + i * 120, 0.2), i * 120);
   inv[ID.gold] += 5; inv[ID.crystal] += 3;
-  endScreen("Победа! 你好棒！", "Каменный великан рассыпался и убежал.<br>Ты и твои питомцы спасли Джунго!<br>Награда: +5 золота 金子, +3 кристалла 水晶.");
+  endScreen("Победа! 你好棒！", "Каменный великан рассыпался и убежал.<br>Ты и твои питомцы спасли 中国 Zhōngguó!<br>Награда: +5 золота 金子, +3 кристалла 水晶.");
   stats.correct = 0; updateHud();
 }
 function defeat() {
