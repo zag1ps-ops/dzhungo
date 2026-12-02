@@ -63,6 +63,11 @@ const CV = {
   blossom: canvasTex(() => Math.random() < 0.15 ? "#FFFFFF" : P("#F2A6C4", 0.1)),
   fence: canvasTex((x, y) => ((x >= 1 && x <= 3) || (x >= 12 && x <= 14) || (y >= 3 && y <= 5) || (y >= 9 && y <= 11)) ? P("#8C6A3E", 0.08) : NONE),
   snow: canvasTex(nz("#F4F7FA", 0.03)),
+  // этап 3Б: верстак и кровать
+  wbTop: canvasTex((x, y) => (x % 5 === 0 || y % 5 === 0) ? P("#5A4024", 0.05) : P("#A8834F", 0.07)),
+  wbSide: canvasTex((x, y) => y < 3 ? P("#5A4024", 0.06) : (x >= 2 && x <= 3 && y >= 5 && y <= 13) ? P("#9A9A9A", 0.05) : (x >= 9 && x <= 13 && y >= 5 && y <= 6) ? P("#6A6A6A", 0.05) : (x === 11 && y > 6 && y < 13) ? P("#6E5430", 0.05) : P("#9C7B4A", 0.07)),
+  bedTop: canvasTex((x, y) => y < 5 ? ((x === 0 || x === 15) ? P("#D8D4CA", 0.03) : P("#F6F4EE", 0.03)) : y === 9 ? P("#F2C230", 0.05) : P("#C8302A", 0.06)),
+  bedSide: canvasTex((x, y) => y < 6 ? (y === 3 ? P("#F2C230", 0.05) : P("#C8302A", 0.06)) : y < 9 ? P("#F6F4EE", 0.03) : (x < 2 || x > 13) ? P("#5A4024", 0.05) : P("#8C6A3E", 0.07)),
 };
 
 const blockGeo = new T.BoxGeometry(1, 1, 1);
@@ -70,6 +75,7 @@ const waterGeo = new T.BoxGeometry(1, 0.875, 1); waterGeo.translate(0, -0.0625, 
 const thinGeo = new T.BoxGeometry(0.32, 1, 0.32);
 const lanternGeo = new T.BoxGeometry(0.62, 0.75, 0.62); lanternGeo.translate(0, 0.08, 0);
 const openDoorGeo = new T.BoxGeometry(0.14, 1, 0.14);
+const bedGeo = new T.BoxGeometry(1, 0.56, 1); bedGeo.translate(0, -0.22, 0);
 const mat6 = (side, top, bottom) => () => { const s = lam(side); return [s, s, lam(top), lam(bottom || top), s, s]; };
 const cutout = cv => lam(cv, { alphaTest: 0.5, side: T.DoubleSide });
 
@@ -107,6 +113,9 @@ const BLOCKS = [null,
   { key: "blossom",   hz: "桃花",   py: "táohuā",    ru: "цветы персика",    icon: CV.blossom },
   { key: "fence",     hz: "篱笆",   py: "líba",      ru: "заборчик",         icon: CV.fence, see: true, mats: () => cutout(CV.fence) },
   { key: "snow",      hz: "雪",     py: "xuě",       ru: "снег",             icon: CV.snow },
+  // новые блоки — ТОЛЬКО в конец списка (номера старых блоков хранятся в сохранениях детей)
+  { key: "workbench", hz: "工作台", py: "gōngzuòtái", ru: "верстак (нажми — крафт)", mats: mat6(CV.wbSide, CV.wbTop, CV.planks), icon: CV.wbSide },
+  { key: "bed",       hz: "床",     py: "chuáng",    ru: "кровать (нажми — поспать)", mats: mat6(CV.bedSide, CV.bedTop, CV.planks), icon: CV.bedTop, see: true, geo: bedGeo },
 ];
 const ID = {}; BLOCKS.forEach((b, i) => { if (b) { ID[b.key] = i; b.id = i; } });
 BLOCKS.forEach(b => { if (b) b.mat = b.mats ? b.mats() : lam(CV[b.key] || b.icon, b.extra || {}); });

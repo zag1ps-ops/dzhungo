@@ -206,7 +206,11 @@ function updatePlayer(dt) {
   const zn = zoneAt(Math.floor(p.x), Math.floor(p.z));
   if (zn !== curZone) { curZone = zn; toast(`${ZONES[zn].ru} <b>${ZONES[zn].hz}</b> ${ZONES[zn].py}`); updateHud(); }
 }
-function respawn() { player.pos.set(SPAWN.x, groundAt(SPAWN.x, SPAWN.z) + 0.01, SPAWN.z); player.vel.set(0, 0, 0); }
+function respawn() {
+  const b = bedSpot();             // своя кровать 床 — дом (craft.js)
+  if (b) player.pos.set(b[0], b[1] + 0.01, b[2]); else player.pos.set(SPAWN.x, groundAt(SPAWN.x, SPAWN.z) + 0.01, SPAWN.z);
+  player.vel.set(0, 0, 0);
+}
 function syncCamera() { camera.position.set(player.pos.x, player.pos.y + 1.62, player.pos.z); camera.rotation.set(player.pitch, player.yaw, 0, "YXZ"); }
 
 // =====================================================================
@@ -302,7 +306,7 @@ const giant = { g: new T.Group(), active: false, hp: GIANT_HP, hearts: 3, fight:
 let night = 0;
 function summonGiant() {
   if (giant.active) return;
-  giant.active = true; giant.hp = GIANT_HP; giant.hearts = 3; giant.fight = false;
+  giant.active = true; giant.hp = GIANT_HP; giant.hearts = giant.maxHearts = 3 + armorCount(); giant.fight = false;
   const gx = player.pos.x - Math.sin(player.yaw) * 24, gz = player.pos.z - Math.cos(player.yaw) * 24;
   giant.g.position.set(Math.max(-3, Math.min(W + 3, gx)), player.pos.y, Math.max(-3, Math.min(W + 3, gz)));
   giant.g.visible = true;
@@ -312,7 +316,7 @@ function summonGiant() {
 }
 function updateBoss() {
   $("bossbar").querySelector(".f").style.width = Math.max(0, giant.hp / GIANT_HP * 100) + "%";
-  $("hearts").textContent = "❤️".repeat(giant.hearts) + "🖤".repeat(3 - giant.hearts);
+  $("hearts").textContent = "❤️".repeat(Math.max(0, giant.hearts)) + "🖤".repeat(Math.max(0, (giant.maxHearts || 3) - giant.hearts));
 }
 function updateGiant(dt, t) {
   night += ((giant.active ? 1 : 0) - night) * Math.min(1, dt * 0.8);
@@ -666,8 +670,9 @@ function feedAnimal(a) {
 }
 function petClick(a) {
   a.sit = !a.sit;
-  if (a.sit) { say("坐"); toast(`坐！zuò — «сиди!» ${a.word.hz} ждёт здесь`); }
-  else { say("来"); toast(`来！lái — «ко мне!» ${a.word.hz} идёт за тобой`); }
+  const wool = woolFrom(a), add = wool ? "<br>" + wool : "";      // овечка даёт шерсть (craft.js)
+  if (a.sit) { if (!wool) say("坐"); toast(`坐！zuò — «сиди!» ${a.word.hz} ждёт здесь` + add); }
+  else { if (!wool) say("来"); toast(`来！lái — «ко мне!» ${a.word.hz} идёт за тобой` + add); }
 }
 
 // =====================================================================
@@ -708,6 +713,8 @@ function blockHint(h, b) {
   if (b === ID.water) return "клик — рыбалка 🎣";
   if (b === ID.farm) { const f = farms[k]; if (!f) return "клик — посадить 竹子 или 苹果"; const st = cropStage(f); return st < 2 ? `растёт ${FOOD[f.kind].icon} ${FOOD[f.kind].hz}…` : `клик — собрать ${FOOD[f.kind].icon} ${FOOD[f.kind].hz}!`; }
   if (b === ID.door || b === ID.doorOpen) return isGateDoor(h) ? "🔒 ворота откроются за урок" : "клик — открыть / закрыть";
+  if (b === ID.workbench) return "клик — верстак: крафт 🔨";
+  if (b === ID.bed) return isHome(h) ? "🏠 твоя кровать · клик — поспать" : "клик — поспать 😴";
   if (b === ID.hive) return "сломай — будет мёд 🍯 蜂蜜";
   if (b === ID.bamboo) return "сломай — бамбук для панды 🎋";
   if (b === ID.grass) return "сломай — трава 🌿 草 для овечки";
@@ -752,6 +759,7 @@ function breakAt(h, b) {
   setB(x, y, z, 0); sndBreak();
   if (b === ID.sign) { delete signs[keyOf(x, y, z)]; makeSignMesh(x, y, z); }
   if (b === ID.farm) delete farms[keyOf(x, y, z)];
+  if (b === ID.bed && isHome(h)) delete stats.bed;
   if (b === ID.bamboo) { let yy = y + 1; while (get(x, yy, z) === ID.bamboo) { setB(x, yy, z, 0); got++; yy++; } giveFood("bamboo", got); msg = `+${got} 🎋 竹子`; }
   if (b === ID.hive) { giveFood("honey", 2); msg = "+2 🍯 蜂蜜 fēngmì — мёд для мишки!"; got = 0; }
   if (b === ID.leaves && Math.random() < 0.15) { giveFood("apple", 1); msg = "+1 🍎 苹果 — яблоко!"; }
@@ -809,6 +817,7 @@ function primary() {                 // клик «Ломаю» / левая к�
   if (b === ID.water) return startFishing(h);
   if (b === ID.farm && !keys.ShiftLeft) return farmClick(h);
   if ((b === ID.door || b === ID.doorOpen) && !keys.ShiftLeft) return toggleDoor(h, b);
+  if ((b === ID.workbench || b === ID.bed) && !keys.ShiftLeft) return useCraftBlock(h, b);
   breakAt(h, b);
 }
 function secondary() {               // клик «Строю» / правая кнопка
@@ -816,6 +825,7 @@ function secondary() {               // клик «Строю» / правая �
   if (tg.entity) return useEntity(tg.entity);
   const h = tg.block, b = get(h.x, h.y, h.z);
   if (b === ID.door || b === ID.doorOpen) return toggleDoor(h, b);
+  if ((b === ID.workbench || b === ID.bed) && !keys.ShiftLeft) return useCraftBlock(h, b);
   if (b === ID.water) return placeAt([h.x, h.y, h.z]);
   if (h.prev) placeAt(h.prev);
 }
@@ -839,19 +849,8 @@ function closePick(val) {
   updateHud(); if (!overlayOpen()) lock();
 }
 $("pickCancel").onclick = () => closePick();
-function openChest() {
-  releaseMouse();
-  const g = $("chestGrid"); g.innerHTML = "";
-  PLACEABLE.forEach(b => {
-    const d = document.createElement("button"); d.className = "cslot" + (inv[b] ? "" : " zero");
-    d.innerHTML = `<span class="ic" style="background-image:url(${iconURL[b]})"></span><b>${BLOCKS[b].hz}</b><small>${BLOCKS[b].py}</small><i>${BLOCKS[b].ru}</i><span class="n">${inv[b]}</span>`;
-    d.onclick = () => { hotbar[sel] = b; updateHud(); $("chestNote").innerHTML = `В ячейку ${sel + 1}: ${BLOCKS[b].hz} ${BLOCKS[b].ru}`; say(BLOCKS[b].hz); };
-    g.appendChild(d);
-  });
-  $("chestNote").textContent = `Выбери блок — он встанет в ячейку ${sel + 1} внизу`;
-  $("chest").classList.add("show");
-}
-function closeChest() { $("chest").classList.remove("show"); if (!overlayOpen()) lock(); }
+function openChest(from) { openInv(from); }        // экран «Инвентарь» — в craft.js
+function closeChest() { $("chest").classList.remove("show"); invFrom = null; if (!overlayOpen()) lock(); }
 $("chestBtn").onclick = () => $("chest").classList.contains("show") ? closeChest() : (active() && openChest());
 $("chestClose").onclick = closeChest;
 
@@ -927,7 +926,7 @@ const overlayOpen = () => OVERLAYS.some(id => $(id).classList.contains("show"));
 function active() { return started && !overlayOpen() && (mode === "simple" || locked); }
 function lock() { if (mode === "mc" && cv.requestPointerLock && !overlayOpen()) cv.requestPointerLock(); }
 function releaseMouse() { if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; joyReset(); }
-function setPause(on) { $("pause").classList.toggle("show", on); if (on) { releaseMouse(); renderSecret(); saveGame(); cloudSync(); } }
+function setPause(on) { $("pause").classList.toggle("show", on); if (on) { releaseMouse(); renderSecret(); $("homeBtn").style.display = bedSpot() ? "" : "none"; saveGame(); cloudSync(); } }
 document.addEventListener("pointerlockchange", () => {
   locked = document.pointerLockElement === cv;
   if (mode === "mc" && !locked && started && !overlayOpen()) setPause(true);
@@ -957,6 +956,7 @@ $("newBtn").onclick = () => {
   localStorage.removeItem(curSaveKey()); sessionStorage.setItem("dzhungo_autostart", "1"); location.reload();
 };
 $("resumeBtn").onclick = () => { setPause(false); lock(); };
+$("homeBtn").onclick = () => { setPause(false); goHome(); lock(); };
 $("menuBtn").onclick = () => { setPause(false); saveGame(); cloudSync(); $("playBtn").textContent = "Продолжить ▶"; showStartStep("ready"); $("start").classList.add("show"); };
 $("endBtn").onclick = () => { $("end").classList.remove("show"); lock(); };
 $("musicBtn").onclick = () => setMusic(!music.on);
