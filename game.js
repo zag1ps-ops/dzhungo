@@ -384,12 +384,12 @@ function updateHud() {
   $("stats").innerHTML = `<b>${ZONES[curZone].ru} ${ZONES[curZone].hz}</b>` +
     (done ? `<br>Все уроки выучены ⭐` : `<br>Урок ${L}: ${"★".repeat(k)}${"☆".repeat(ws.length - k)} ${k}/${ws.length}`) +
     `<br>Питомцы: ${pets} / ${animals.length}` + (stats.streak > 1 ? `<br>Серия: ${stats.streak} 🔥` : "") +
-    `<br>⭐ ${stats.stars || 0}` + (giant.active ? "<br><b style='color:#ff6b5a'>Великан идёт!</b>" : "") + (teacher ? "<br><span style='color:#9fd28a'>👩‍🏫 режим учителя</span>" : "") +
+    `<br>⭐ ${stats.stars || 0}` + (giant.active ? "<br><b style='color:#ff6b5a'>Великан идёт!</b>" : "") + (teacher ? "<br><span style='color:#9fd28a'>👩‍🏫 режим учителя</span>" : "") + (secretOn() ? "<br><span style='color:#c9a8ff'>🤫 без вопросов</span>" : "") +
     (questLine() ? `<br><span class="qline">${questLine()}</span>` : "");
   $("food").innerHTML = FOODS.map(f => `<div class="fi${food[f.key] ? "" : " zero"}" title="${f.hz} ${f.py} — ${f.ru}"><span>${f.icon}</span> <b>${f.hz}</b> ${food[f.key] || 0}</div>`).join("");
 }
 let toastTimer = 0;
-function toast(msg) { const t = $("toast"); t.innerHTML = msg; t.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.opacity = 0, 2600); }
+function toast(msg) { const t = $("toast"); t.innerHTML = msg; t.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.opacity = 0, Math.min(6000, 2600 + msg.length * 12)); }
 
 // =====================================================================
 // 10. Задания (всегда 4 варианта; слова открытых уроков)
@@ -405,8 +405,9 @@ function pool() {
 function pickWord(pl) {
   const L = curLesson();
   const ws = pl.map(w => {
-    let k = Math.max(0.3, 1 + 3 * (stats.wrong[w.hz] || 0) - 0.5 * Math.min(3, stats.right[w.hz] || 0));
-    if (w.lesson === L && !known(w)) k *= 2.5;      // слова текущего урока — чаще
+    const err = (stats.wrong[w.hz] || 0) - (stats.right[w.hz] || 0);
+    let k = [3, 2, 1, 0.25][wordStage(w)] + (err > 0 ? 1.5 * Math.min(3, err) : 0);   // выученные — редко
+    if (w.lesson === L && !known(w)) k *= 2;        // слова текущего урока — чаще
     if (!w.lesson || w.bonus) k *= 0.35;           // бонус-слова (животные, еда) — реже
     return k;
   });
@@ -505,7 +506,11 @@ function answer(o, el) {
   if (q.kind !== "number" && q.kind !== "feed" && w.hz) say(w.hz);
   const extra = quiz.onDone ? quiz.onDone(o.ok, quiz.hinted) : "";
   if (extra) $("qFeedback").innerHTML += "<br>" + extra;
-  $("qNext").style.display = ""; $("qHint").style.display = "none";
+  $("qHint").style.display = "none";
+  if (o.ok) {                       // верно — без лишних кликов: показали, сказали слово, закрыли сами
+    const qq = quiz, fb = $("qFeedback").innerHTML;
+    setTimeout(() => { if (quiz === qq) { closeQuiz(); toast(fb); } }, 1300);
+  } else $("qNext").style.display = "";
   updateHud();
 }
 function closeQuiz() {
@@ -541,9 +546,34 @@ function rewardFor(b) {
     return msg;
   };
 }
+function quizGap() {                // раз в сколько блоков вопрос: 3 для новых слов → 6, когда урок почти выучен; 8 — всё выучено
+  if (learnedCount() >= MAX_LESSON) return 8;
+  const ws = lessonWords(curLesson());
+  return QUIZ_EVERY + Math.round(3 * ws.filter(known).length / Math.max(1, ws.length));
+}
+let sinceQuiz = 0;
 function countAction(b) {
   stats.actions++;
-  if (stats.actions % QUIZ_EVERY === 0) setTimeout(() => { if (!overlayOpen()) openQuiz(makeQuestion(), rewardFor(b)); }, 150);
+  if (secretOn()) return;
+  if (++sinceQuiz < quizGap()) return;
+  sinceQuiz = 0;
+  setTimeout(() => { if (!overlayOpen()) openQuiz(makeQuestion(), rewardFor(b)); }, 150);
+}
+// Секретный режим 🤫: без вопросов, блоки не кончаются. Открывается, когда выучены все слова уроков, или паролем учителя.
+const secretAvail = () => teacher || !!stats.secretOk || learnedCount() >= MAX_LESSON;
+const secretOn = () => !!stats.secret && secretAvail();
+function renderSecret() {
+  const box = $("secretRow");
+  if (secretAvail()) {
+    box.innerHTML = `<button class="btn${secretOn() ? " red" : ""}" id="secretBtn">🤫 Секретный режим (без вопросов): ${secretOn() ? "ВКЛ" : "выкл"}</button>`;
+    $("secretBtn").onclick = () => { stats.secret = !secretOn(); saveGame(); renderSecret(); updateHud(); toast(stats.secret ? "🤫 Секретный режим: вопросов нет, блоки не кончаются" : "Вопросы снова включены — учим слова!"); };
+  } else {
+    box.innerHTML = `<div class="small">🤫 Секретный режим без вопросов откроется, когда выучишь все слова уроков 1–${MAX_LESSON} ★ — или его включит учитель.</div>` +
+      `<span class="link" id="secretT">👩‍🏫 пароль учителя</span><span id="secretBox" style="display:none"><input type="password" id="sPass" placeholder="пароль учителя" autocomplete="off"> <button class="btn" id="sBtn" style="font-size:14px;padding:4px 10px">Открыть</button></span>`;
+    $("secretT").onclick = () => { $("secretT").style.display = "none"; $("secretBox").style.display = ""; $("sPass").focus(); };
+    const go = () => { if (hashStr($("sPass").value) === TEACHER_HASH) { stats.secretOk = true; stats.secret = true; saveGame(); renderSecret(); updateHud(); toast("🤫 Секретный режим открыт для этого ученика"); } else { $("sPass").value = ""; $("sPass").placeholder = "неверный пароль"; } };
+    $("sBtn").onclick = go; $("sPass").addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") go(); });
+  }
 }
 
 // =====================================================================
@@ -740,10 +770,10 @@ function placeAt(cell) {
   if (cur && cur !== ID.water) return;
   if (farms[keyOf(x, y - 1, z)]) { toast("Тут растёт урожай — сначала собери"); return; }
   if (!unlocked(zoneAt(x, z))) { toast(lockedMsg(zoneAt(x, z))); return; }
-  if (inv[b] <= 0) { toast(`Нет блоков «${BLOCKS[b].hz} ${BLOCKS[b].ru}». Ломай блоки и отвечай на задания! 🎒 — все блоки`); return; }
+  if (inv[b] <= 0 && !secretOn()) { toast(`Нет блоков «${BLOCKS[b].hz} ${BLOCKS[b].ru}». Ломай блоки и отвечай на задания! 🎒 — все блоки`); return; }
   set(x, y, z, b);
   if (SOLID[b] && collides(player.pos)) { set(x, y, z, cur); return; }
-  markDirty(x, z); inv[b]--; rebuild(); beep(300, 0.05, "triangle", 0.08);
+  markDirty(x, z); if (!secretOn()) inv[b] = Math.max(0, inv[b] - 1); rebuild(); beep(300, 0.05, "triangle", 0.08);
   stats.placed = stats.placed || {}; stats.placed[BLOCKS[b].key] = (stats.placed[BLOCKS[b].key] || 0) + 1; updateHud();
   if (b === ID.sign) { chooseSignWord(x, y, z); return; }
   countAction(b);
@@ -897,7 +927,7 @@ const overlayOpen = () => OVERLAYS.some(id => $(id).classList.contains("show"));
 function active() { return started && !overlayOpen() && (mode === "simple" || locked); }
 function lock() { if (mode === "mc" && cv.requestPointerLock && !overlayOpen()) cv.requestPointerLock(); }
 function releaseMouse() { if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; joyReset(); }
-function setPause(on) { $("pause").classList.toggle("show", on); if (on) { releaseMouse(); saveGame(); cloudSync(); } }
+function setPause(on) { $("pause").classList.toggle("show", on); if (on) { releaseMouse(); renderSecret(); saveGame(); cloudSync(); } }
 document.addEventListener("pointerlockchange", () => {
   locked = document.pointerLockElement === cv;
   if (mode === "mc" && !locked && started && !overlayOpen()) setPause(true);
