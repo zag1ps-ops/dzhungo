@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#8DB4DE">
+<title>Джунго 中国 — учим китайский</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Trebuchet MS", Arial, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none; }
+  canvas { display: block; touch-action: none; }
+  .panel { background: rgba(20, 16, 28, 0.93); border: 3px solid #555; color: #fff; padding: 18px 22px; max-height: 88vh; overflow: auto; box-sizing: border-box; }
+  .btn { background: #6b6b6b; border: 3px solid #2a2a2a; color: #fff; font-size: 18px; padding: 8px 18px; cursor: pointer; font-family: inherit; box-shadow: inset -3px -3px 0 #4a4a4a, inset 3px 3px 0 #8a8a8a; touch-action: manipulation; }
+  .btn:hover { background: #7f86b8; }
+  .btn.red { background: #B8332A; } .btn.red:hover { background: #d0473c; }
+  .overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); z-index: 10; touch-action: auto; }
+  .show { display: flex; }
+
+  #cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; }
+  #cross:before, #cross:after { content: ""; position: absolute; background: #fff; mix-blend-mode: difference; }
+  #cross:before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #cross:after { top: 10px; left: 0; height: 2px; width: 22px; }
+  body.simple #cross { display: none; }
+
+  #look { position: absolute; display: none; background: #170C22; border: 2px solid #3B1C6E; padding: 6px 12px; text-align: center; pointer-events: none; z-index: 4; }
+  #look .h { font-size: 26px; color: #fff; }
+  #look .p { font-size: 17px; color: #F2D06B; }
+  #look .r { font-size: 14px; color: #C9C3D6; }
+  #look .a { font-size: 12px; color: #9fd28a; margin-top: 2px; }
+
+  #hud { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); text-align: center; z-index: 3; }
+  #xp { width: 100%; height: 8px; background: #222; border: 2px solid #111; margin: 0 auto 4px; position: relative; box-sizing: border-box; pointer-events: none; }
+  #xpfill { height: 100%; background: #7BC144; width: 0; }
+  #lvl { position: absolute; left: 50%; top: -20px; transform: translateX(-50%); color: #8fe05a; font-size: 16px; font-weight: bold; text-shadow: 2px 2px #000; }
+  #bar { display: flex; background: #3a3a3a; border: 3px solid #151515; }
+  .slot { width: 48px; height: 48px; margin: 2px; position: relative; border: 2px solid #555; image-rendering: pixelated; background-size: cover; cursor: pointer; }
+  .slot.sel { border: 3px solid #fff; margin: 1px; }
+  .slot .n { position: absolute; right: 2px; bottom: 0; color: #fff; font-size: 14px; font-weight: bold; text-shadow: 2px 2px #000; }
+  .slot .k { position: absolute; left: 2px; top: 0; color: #ddd; font-size: 10px; text-shadow: 1px 1px #000; }
+  .slot.empty { opacity: 0.35; }
+
+  #stats { position: absolute; left: 10px; top: 10px; color: #fff; font-size: 16px; text-shadow: 2px 2px #000; line-height: 1.55; pointer-events: none; }
+  #modeHint { position: absolute; right: 10px; bottom: 10px; color: #fff; font-size: 13px; background: rgba(0,0,0,0.45); padding: 5px 9px; pointer-events: none; max-width: 260px; text-align: right; }
+  #modeHint:empty { display: none; }
+  #topBtns { position: absolute; right: 10px; top: 10px; display: none; gap: 6px; z-index: 5; }
+  body.started #topBtns { display: flex; }
+  #topBtns .btn { font-size: 22px; padding: 4px 10px; }
+  #food { position: absolute; right: 10px; top: 62px; display: none; flex-direction: column; gap: 3px; z-index: 3; }
+  body.started #food { display: flex; }
+  .fi { background: rgba(0,0,0,0.5); color: #fff; font-size: 15px; padding: 2px 8px; text-align: right; }
+  .fi b { color: #F2D06B; font-weight: normal; }
+  .fi.zero { opacity: 0.45; }
+  #toolBtn { position: absolute; left: 12px; bottom: 12px; font-size: 20px; line-height: 1.2; z-index: 5; display: none; }
+  body.started.simple #toolBtn { display: block; }
+  #toolBtn small { font-size: 12px; color: #ddd; }
+  #toolBtn.on { background: #3B8C2A; }
+  #toast { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); color: #ffe066; font-size: 24px; font-weight: bold; text-shadow: 2px 2px #000; pointer-events: none; opacity: 0; transition: opacity .3s; text-align: center; z-index: 6; width: 90%; }
+  #toast small { font-size: 16px; color: #fff; }
+  #bossbar { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); width: 420px; max-width: 70vw; display: none; text-align: center; color: #eee; text-shadow: 2px 2px #000; pointer-events: none; }
+  #bossbar .b { height: 14px; background: #1e1e20; border: 2px solid #000; margin-top: 4px; }
+  #bossbar .f { height: 100%; background: #C8302A; width: 100%; transition: width .3s; }
+
+  /* Телефон и планшет */
+  #touchUI { display: none; }
+  body.touch.started #touchUI { display: block; }
+  #joy { position: absolute; left: 22px; bottom: 96px; width: 132px; height: 132px; border-radius: 50%; background: rgba(255,255,255,0.15); border: 3px solid rgba(255,255,255,0.45); z-index: 5; touch-action: none; }
+  #joyKnob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,0.6); transform: translate(-50%,-50%); pointer-events: none; }
+  #jumpBtn { position: absolute; right: 24px; bottom: 110px; width: 78px; height: 78px; border-radius: 50%; font-size: 30px; padding: 0; z-index: 5; touch-action: none; }
+  body.touch #toolBtn { left: auto; right: 14px; bottom: 202px; font-size: 18px; }
+  body.touch #modeHint { display: none; }
+  body.touch .slot { width: min(40px, calc((100vw - 32px) / 9 - 4px)); height: min(40px, calc((100vw - 32px) / 9 - 4px)); }
+  body.touch #stats { font-size: 13px; }
+  body.touch .fi { font-size: 12px; }
+
+  #quiz .panel { width: 580px; max-width: 94vw; text-align: center; }
+  #quiz.boss { align-items: flex-end; padding-bottom: 96px; background: rgba(0,0,0,0.1); }
+  #quiz.boss .panel { padding: 10px 18px; }
+  #quiz.boss #qPrompt { font-size: 34px; min-height: 40px; margin: 2px 0; }
+  #quiz.boss .opt { min-height: 54px; font-size: 26px; padding: 6px; }
+  #qTitle { font-size: 18px; color: #c9c3d6; margin-bottom: 6px; }
+  #qPrompt { font-size: 44px; margin: 6px 0; min-height: 52px; word-break: break-word; }
+  #qPromptPy { font-size: 18px; color: #F2D06B; min-height: 22px; }
+  #qOpts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+  .opt { font-size: 28px; padding: 10px; min-height: 70px; word-break: break-word; }
+  .opt small { display: block; font-size: 15px; color: #F2D06B; min-height: 18px; }
+  .opt.good { background: #3B8C2A !important; }
+  .opt.bad { background: #A32D2D !important; animation: shake .35s; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  #qFeedback { font-size: 19px; min-height: 26px; margin: 6px 0; }
+  #qFeedback small { color: #ccc; }
+  #qRow { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+
+  #start .panel, #pause .panel, #end .panel { width: 640px; max-width: 94vw; text-align: center; }
+  h1 { margin: 0 0 4px; font-size: 40px; color: #ffe066; text-shadow: 3px 3px #000; }
+  h1 .zh { color: #ff6b5a; }
+  .sub { color: #ddd; margin-bottom: 10px; }
+  .row { margin: 10px 0; }
+  input[type=text], input[type=password] { font-size: 18px; padding: 6px 10px; border: 3px solid #2a2a2a; background: #eee; font-family: inherit; width: 200px; }
+  .keys { text-align: left; font-size: 14px; line-height: 1.65; color: #ddd; margin: 10px 0 14px; columns: 2; }
+  .keys b { color: #ffe066; }
+  body.touch .keys.pc { display: none; }
+  .keys.phone { display: none; columns: 1; }
+  body.touch .keys.phone { display: block; }
+  #teacherLink { color: #9fd28a; cursor: pointer; font-size: 14px; text-decoration: underline; }
+  .small { font-size: 13px; color: #aaa; }
+
+  #pick .panel { width: 640px; max-width: 94vw; text-align: center; }
+  #pickTitle { font-size: 20px; margin-bottom: 10px; }
+  #pickOpts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 12px; }
+  .popt { font-size: 28px; min-width: 110px; }
+  .popt small { display: block; font-size: 14px; color: #F2D06B; }
+  .popt i { display: block; font-size: 12px; color: #c9c3d6; font-style: normal; }
+  #pickOpts.wide .popt { font-size: 22px; min-width: 96px; padding: 6px 8px; }
+
+  #chest .panel { width: 760px; max-width: 96vw; }
+  #chestGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin: 10px 0; }
+  .cslot { position: relative; background: #3a3a3a; border: 2px solid #555; color: #fff; padding: 6px 4px; cursor: pointer; font-family: inherit; text-align: center; }
+  .cslot:hover { border-color: #fff; }
+  .cslot .ic { display: block; width: 36px; height: 36px; margin: 0 auto 3px; background-size: cover; image-rendering: pixelated; }
+  .cslot b { display: block; font-size: 20px; font-weight: normal; }
+  .cslot small { display: block; color: #F2D06B; font-size: 12px; }
+  .cslot i { display: block; color: #c9c3d6; font-size: 11px; font-style: normal; }
+  .cslot .n { position: absolute; right: 4px; top: 2px; font-weight: bold; }
+  .cslot.zero { opacity: 0.4; }
+  #chestNote { color: #9fd28a; min-height: 20px; }
+</style>
+</head>
+<body class="simple">
+<div id="cross"></div>
+<div id="look"><div class="h"></div><div class="p"></div><div class="r"></div><div class="a"></div></div>
+<div id="stats"></div>
+<div id="modeHint"></div>
+<div id="topBtns">
+  <button class="btn" id="chestBtn" title="Сундук: все блоки (E)">🎒</button>
+  <button class="btn" id="musicBtn" title="Музыка (M)">🎵</button>
+  <button class="btn" id="pauseBtn" title="Пауза (Esc)">⏸</button>
+</div>
+<div id="food"></div>
+<button class="btn" id="toolBtn"></button>
+<div id="toast"></div>
+<div id="bossbar">Каменный великан 石头巨人<div class="b"><div class="f"></div></div><div id="hearts"></div></div>
+<div id="hud"><div id="xp"><div id="xpfill"></div><div id="lvl">1</div></div><div id="bar"></div></div>
+<div id="touchUI">
+  <div id="joy"><div id="joyKnob"></div></div>
+  <button class="btn" id="jumpBtn">⤒</button>
+</div>
+
+<div id="start" class="overlay show"><div class="panel">
+  <h1>Джунго <span class="zh">中国</span></h1>
+  <div class="sub">Zhōngguó — Китай из блоков. Строй, корми животных, учи китайские слова.<br>Выучишь урок — откроется новая часть мира!</div>
+  <div class="row">Как тебя зовут? <input type="text" id="nameIn" maxlength="20" placeholder="твоё имя" autocomplete="off"></div>
+  <div class="keys pc">
+    <b>Стрелки ↑↓</b> — идти · <b>←→</b> — поворот<br><b>Потяни мышкой</b> — осмотреться<br><b>Пробел</b> — прыжок · <b>1–9</b> — блок<br><b>Наведи мышку</b> — иероглиф и перевод<br>
+    <b>Клик</b> — сломать · <b>B</b> или кнопка — строить<br><b>Клик по животному</b> — покормить<br><b>Клик по воде</b> — рыбалка 🎣<br><b>E</b> — сундук · <b>M</b> — музыка · <b>Esc</b> — пауза
+  </div>
+  <div class="keys phone">
+    <b>Джойстик слева</b> — идти · <b>⤒</b> — прыжок<br><b>Веди пальцем</b> по экрану — осмотреться<br><b>Коснись</b> блока — сломать (или поставить, если включено «Строю»)<br><b>Коснись животного</b> — покормить · <b>воды</b> — рыбалка · <b>🎒</b> — все блоки
+  </div>
+  <button class="btn red" id="playBtn" style="font-size:24px">Играть ▶</button>
+  <button class="btn" id="newBtn" style="font-size:15px">Новый мир</button>
+  <div class="row small" id="mcRow"><label><input type="checkbox" id="mcChk"> Управление как в Майнкрафте (WASD, мышь захвачена, Esc — освободить)</label></div>
+  <div class="row small">
+    <span id="teacherLink">👩‍🏫 Я учитель</span>
+    <span id="teacherBox" style="display:none"><input type="password" id="tPass" placeholder="пароль учителя" autocomplete="off"> <button class="btn" id="tBtn" style="font-size:14px;padding:4px 10px">Войти</button></span>
+    <span id="teacherOn" style="display:none;color:#9fd28a">👩‍🏫 Режим учителя: все локации открыты · G — позвать великана · <button class="btn" id="tOff" style="font-size:12px;padding:2px 8px">выключить</button></span>
+  </div>
+</div></div>
+
+<div id="pause" class="overlay"><div class="panel"><h1>Пауза</h1><div class="small" style="margin-bottom:12px">Прогресс сохраняется сам на этом устройстве ✓</div><button class="btn red" id="resumeBtn">Продолжить</button> <button class="btn" id="menuBtn">Главное меню</button></div></div>
+
+<div id="quiz" class="overlay"><div class="panel">
+  <div id="qTitle"></div>
+  <div id="qPrompt"></div>
+  <div id="qPromptPy"></div>
+  <div id="qOpts"></div>
+  <div id="qFeedback"></div>
+  <div id="qRow">
+    <button class="btn" id="qSound">🔊 Послушать</button>
+    <button class="btn" id="qHint">Подсказка: пиньинь</button>
+    <button class="btn red" id="qNext" style="display:none">Дальше ▶</button>
+  </div>
+</div></div>
+
+<div id="pick" class="overlay"><div class="panel"><div id="pickTitle"></div><div id="pickOpts"></div><button class="btn" id="pickCancel">Отмена</button></div></div>
+
+<div id="chest" class="overlay"><div class="panel"><h1 style="font-size:28px">🎒 Сундук — все блоки</h1><div id="chestNote"></div><div id="chestGrid"></div><button class="btn red" id="chestClose">Закрыть</button></div></div>
+
+<div id="end" class="overlay"><div class="panel"><h1 id="endTitle"></h1><div id="endText" style="font-size:18px;margin-bottom:14px;line-height:1.5"></div><button class="btn red" id="endBtn">Играть дальше</button></div></div>
+
+<script src="lib/three.min.js"></script>
+<script src="words.js?v=0.2.2"></script>
+<script src="models.js?v=0.2.2"></script>
+<script src="world.js?v=0.2.2"></script>
+<script src="game.js?v=0.2.2"></script>
+</body>
+</html>

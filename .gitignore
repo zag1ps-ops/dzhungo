@@ -1,0 +1,4 @@
+.claude/
+tasks/
+*.bak
+.DS_Store

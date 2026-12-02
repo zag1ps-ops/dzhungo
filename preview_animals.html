@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Животные — 3D-превью</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8DB4DE; font-family: sans-serif; }
+  canvas { display: block; cursor: grab; }
+  #tip { position: absolute; display: none; pointer-events: none; background: #170C22; border: 2px solid #3B1C6E; padding: 6px 10px; border-radius: 2px; min-width: 90px; }
+  #tip .h { font-size: 26px; color: #fff; }
+  #tip .p { font-size: 17px; color: #F2D06B; }
+  #tip .r { font-size: 14px; color: #C9C3D6; }
+  #hint { position: absolute; left: 12px; bottom: 10px; color: #fff; background: rgba(0,0,0,.45); padding: 6px 10px; font-size: 14px; }
+  #err { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #222; font-size: 18px; text-align: center; padding: 20px; }
+</style>
+</head>
+<body>
+<div id="tip"><div class="h"></div><div class="p"></div><div class="r"></div></div>
+<div id="hint">Потяни мышкой, чтобы повернуть. Наведи на животное, чтобы увидеть чтение.</div>
+<div id="err">Не загрузилась 3D-библиотека. Файл lib/three.min.js должен лежать рядом с этой страницей.</div>
+<script src="lib/three.min.js"></script>
+<script>
+if (!window.THREE) { document.getElementById('err').style.display = 'flex'; throw new Error('three.js not loaded'); }
+const T = THREE, tip = document.getElementById('tip');
+
+// ---------- Сцена ----------
+const scene = new T.Scene();
+scene.background = new T.Color('#8DB4DE');
+const cam = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
+cam.position.set(0, 3, 12); cam.lookAt(0, 0.8, 0);
+const ren = new T.WebGLRenderer({ antialias: false });
+ren.setPixelRatio(devicePixelRatio); ren.setSize(innerWidth, innerHeight);
+document.body.appendChild(ren.domElement);
+addEventListener('resize', () => { ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+scene.add(new T.HemisphereLight(0xffffff, 0x556644, 0.85));
+const sun = new T.DirectionalLight(0xffffff, 0.65); sun.position.set(3, 6, 5); scene.add(sun);
+
+// ---------- Пиксельные текстуры 16×16 ----------
+const WH = new T.Color(1, 1, 1);
+function sh(hex, k) { const c = new T.Color(hex); if (k > 1) c.lerp(WH, Math.min(1, k - 1)); else c.multiplyScalar(k); return '#' + c.getHexString(); }
+function tex(fn) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 16;
+  const g = cv.getContext('2d');
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.fillStyle = fn(x, y); g.fillRect(x, y, 1, 1); }
+  const t = new T.CanvasTexture(cv); t.magFilter = t.minFilter = T.NearestFilter; return t;
+}
+const nz = (b, a = 0.12) => () => sh(b, 1 - a + Math.random() * a * 2);
+const M = fn => new T.MeshLambertMaterial({ map: tex(fn) });
+const C = hex => new T.MeshLambertMaterial({ color: hex });
+// Размеры и координаты — в «пикселях» (1 блок = 16)
+function bx(p, w, h, d, x, y, z, m) { const o = new T.Mesh(new T.BoxGeometry(w / 16, h / 16, d / 16), m); o.position.set(x / 16, y / 16, z / 16); p.add(o); return o; }
+function piv(p, x, y, z) { const g = new T.Group(); g.position.set(x / 16, y / 16, z / 16); p.add(g); return g; }
+function label(p, txt, y) {
+  const cv = document.createElement('canvas'), w = txt.length * 48 + 32; cv.width = w; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(20,20,20,0.6)'; g.fillRect(0, 0, w, 64);
+  g.fillStyle = '#fff'; g.font = '44px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, 34);
+  const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(cv), depthTest: false }));
+  s.scale.set(w / 64 * 0.32, 0.32, 1); s.position.y = y; p.add(s);
+}
+
+const world = new T.Group(); scene.add(world);
+
+// ---------- Земля ----------
+const side = M((x, y) => (y < 3 || (y < 5 && (x * 7) % 5 < 2)) ? sh('#5D8C3A', 0.9 + Math.random() * 0.2) : sh('#79553A', 0.88 + Math.random() * 0.24));
+const grassTop = M(nz('#5D8C3A', 0.15)), dirt = M(nz('#79553A', 0.15));
+const gm = [side, side, grassTop, dirt, side, side], gg = new T.BoxGeometry(1, 1, 1);
+for (let i = -7; i <= 7; i++) for (let j = -3; j <= 3; j++) { const b = new T.Mesh(gg, gm); b.position.set(i, -0.5, j); world.add(b); }
+
+const BLK = C('#141414'), animals = [];
+
+// ---------- Кошка 猫 ----------
+const cat = new T.Group(); cat.userData = { hz: '猫', py: 'māo', ru: 'кошка' };
+const catF = M(x => (x % 5 < 2) ? sh('#A9652A', 0.9 + Math.random() * 0.2) : sh('#D08A3E', 0.9 + Math.random() * 0.2));
+const cream = M(nz('#EBD3AE', 0.06));
+for (const [sx, sz] of [[-1.5, -6], [1.5, -6], [-1.5, 6], [1.5, 6]]) { bx(cat, 2, 8, 2, sx, 4, sz, catF); bx(cat, 2.2, 1.5, 2.2, sx, 0.75, sz, cream); }
+bx(cat, 4, 5, 16, 0, 10.5, 0, catF); bx(cat, 3.4, 0.6, 14, 0, 7.9, 0, cream);
+bx(cat, 5, 4, 5, 0, 12, 10.5, catF); bx(cat, 1, 1.5, 2, -1.6, 14.75, 10, catF); bx(cat, 1, 1.5, 2, 1.6, 14.75, 10, catF);
+bx(cat, 3, 2, 1, 0, 10.8, 13.5, cream); bx(cat, 1, 0.6, 0.3, 0, 11.6, 14.05, C('#D97070'));
+for (const s of [-1.3, 1.3]) { bx(cat, 1.2, 1, 0.3, s, 12.6, 13.1, C('#7CB342')); bx(cat, 0.45, 1, 0.4, s, 12.6, 13.1, BLK); }
+const ct = piv(cat, 0, 11.5, -8); ct.rotation.x = 0.6; bx(ct, 1, 1, 9, 0, 0, -4.5, catF);
+label(cat, '猫', 1.35); cat.position.set(-5.6, 0, 0); cat.rotation.y = 0.9; world.add(cat); animals.push(cat);
+
+// ---------- Собака 狗 ----------
+const dog = new T.Group(); dog.userData = { hz: '狗', py: 'gǒu', ru: 'собака' };
+const dogF = M(nz('#DCD6CC', 0.08)), dogD = M(nz('#BEB6A8', 0.08));
+for (const [sx, sz] of [[-1.5, -4.5], [1.5, -4.5], [-1.5, 4.5], [1.5, 4.5]]) bx(dog, 2, 8, 2, sx, 4, sz, dogF);
+bx(dog, 5, 5, 10, 0, 10.5, -1.5, dogF); bx(dog, 7, 7, 5, 0, 11, 4.5, dogD); bx(dog, 6.2, 1.4, 1.2, 0, 13, 7.4, C('#B8332A'));
+bx(dog, 6, 6, 4, 0, 14, 9.5, dogF); bx(dog, 3, 3, 4, 0, 12.5, 13.5, dogF); bx(dog, 1.6, 1, 0.4, 0, 13.6, 15.6, BLK);
+for (const s of [-1.6, 1.6]) { bx(dog, 1.2, 1.2, 0.3, s, 15, 11.6, BLK); bx(dog, 2, 2, 1, s * 1.25, 18, 9, dogD); }
+const dt = piv(dog, 0, 12.5, -6.5); dt.rotation.x = 0.7; bx(dt, 2, 2, 8, 0, 0, -4, dogF);
+label(dog, '狗', 1.45); dog.position.set(-3.2, 0, 0.2); dog.rotation.y = 0.5; world.add(dog); animals.push(dog);
+
+// ---------- Красная панда 小熊猫 ----------
+const pa = new T.Group(); pa.userData = { hz: '小熊猫', py: 'xiǎoxióngmāo', ru: 'красная панда' };
+const rust = M(nz('#B5502E', 0.1)), dark = M(nz('#3A2420', 0.1)), wh = M(nz('#F2EDE4', 0.05)), ring = M(nz('#6E2E1A', 0.1));
+for (const [sx, sz] of [[-2.5, -3.5], [2.5, -3.5], [-2.5, 3.5], [2.5, 3.5]]) bx(pa, 3, 4, 3, sx, 2, sz, dark);
+bx(pa, 8, 7, 12, 0, 7.5, 0, rust); bx(pa, 7, 1, 10, 0, 4.2, 0, dark);
+bx(pa, 9, 7, 7, 0, 11, 8.5, rust); bx(pa, 4, 3, 2, 0, 9.2, 12.8, wh); bx(pa, 2, 1, 0.5, 0, 10.3, 13.9, BLK);
+for (const s of [-1, 1]) {
+  bx(pa, 2.5, 2, 0.3, s * 3, 9.5, 12.1, wh); bx(pa, 1.4, 1.6, 0.3, s * 1.9, 11.6, 12.12, BLK); bx(pa, 2, 1, 0.3, s * 2, 13.2, 12.12, wh);
+  bx(pa, 3, 3, 1.2, s * 3.3, 15.5, 7, rust); bx(pa, 1.6, 1.6, 0.3, s * 3.3, 15.5, 7.7, wh);
+}
+const pt = piv(pa, 0, 8.5, -6); pt.rotation.x = 0.35;
+for (let i = 0; i < 5; i++) bx(pt, 4.5, 4.5, 2.6, 0, 0, -1.3 - 2.6 * i, i % 2 ? ring : rust);
+label(pa, '小熊猫', 1.45); pa.position.set(-0.9, 0, 0); pa.rotation.y = 0.4; world.add(pa); animals.push(pa);
+
+// ---------- Дракон 龙 ----------
+const dr = new T.Group(); dr.userData = { hz: '龙', py: 'lóng', ru: 'дракон' };
+const g = M(nz('#4E8A3A', 0.12)), gd = M(nz('#3B6E2C', 0.12)), yl = M(nz('#D9B84A', 0.1)), bl = M(nz('#D9C27A', 0.08));
+bx(dr, 6, 6, 18, 0, 0, 0, g); bx(dr, 5, 1, 16, 0, -3, 0, bl); bx(dr, 4, 4, 5, 0, 2, 11, g); bx(dr, 7, 6, 7, 0, 4, 16, g); bx(dr, 5, 3, 5, 0, 2.5, 21.5, g);
+for (const s of [-1, 1]) {
+  bx(dr, 1, 1, 0.3, s * 1.2, 3.3, 24.1, BLK); bx(dr, 2, 2, 0.3, s * 2, 5, 19.6, C('#FFFFFF')); bx(dr, 1, 1.4, 0.4, s * 2, 4.8, 19.6, BLK);
+  bx(dr, 1, 4, 1, s * 2, 9, 14, yl); bx(dr, 2, 4, 2, s * 2, -4.5, -6, gd); bx(dr, 2, 4, 2, s * 2, -4.5, 6, gd);
+}
+for (const z of [-7, -3, 1, 5]) bx(dr, 1, 2, 2, 0, 4, z, yl);
+const wl = piv(dr, 3, 2.5, 1); bx(wl, 14, 1, 10, 7, 0, 0, gd);
+const wr = piv(dr, -3, 2.5, 1); bx(wr, 14, 1, 10, -7, 0, 0, gd);
+bx(dr, 4, 4, 7, 0, 0, -12.5, g); bx(dr, 3, 3, 6, 0, -0.5, -19, g); bx(dr, 2, 2, 5, 0, -1, -24.5, g); bx(dr, 3, 1, 3, 0, -1, -27.5, yl);
+label(dr, '龙', 0.75); dr.position.set(6.2, 2.0, -0.8); dr.rotation.y = -0.8; world.add(dr); animals.push(dr);
+
+
+// ---------- Большая панда 熊猫 ----------
+const gp = new T.Group(); gp.userData = { hz: '熊猫', py: 'xióngmāo', ru: 'большая панда' };
+const pw = M(nz('#EEEBE4', 0.05)), pb = M(nz('#1E1E22', 0.08));
+for (const [sx, sz] of [[-3, -4.5], [3, -4.5], [-3, 4.5], [3, 4.5]]) bx(gp, 4, 6, 4, sx, 3, sz, pb);
+bx(gp, 10, 9, 15, 0, 10.5, 0, pw);                       // пухлое белое тело
+bx(gp, 10.4, 9.4, 4, 0, 10.5, 4, pb);                    // чёрная «перевязь» на плечах
+bx(gp, 10, 9, 8, 0, 14, 10, pw);                         // большая голова
+for (const s of [-1, 1]) {
+  bx(gp, 3.2, 3.2, 2, s * 4, 19.2, 8.5, pb);             // уши
+  bx(gp, 3, 3.4, 0.3, s * 2.4, 14.6, 14.1, pb);          // чёрные пятна вокруг глаз
+  bx(gp, 1, 1.2, 0.4, s * 2.2, 14.8, 14.2, C('#FFFFFF'));
+}
+bx(gp, 5, 3, 2, 0, 11.5, 14.8, pw); bx(gp, 2.2, 1.2, 0.5, 0, 12.6, 15.9, BLK);
+bx(gp, 2.5, 2.5, 1.5, 0, 12, -8, pw);                    // хвостик
+label(gp, '熊猫', 1.75); gp.position.set(1.7, 0, 0); gp.rotation.y = -0.2; world.add(gp); animals.push(gp);
+
+// ---------- Бурый мишка 熊 ----------
+const br = new T.Group(); br.userData = { hz: '熊', py: 'xióng', ru: 'медведь (мишка)' };
+const bf = M(nz('#6B4428', 0.12)), bd = M(nz('#553520', 0.1)), bm = M(nz('#A07850', 0.08));
+for (const [sx, sz] of [[-3, -5], [3, -5], [-3, 5], [3, 5]]) bx(br, 4, 8, 4, sx, 4, sz, bd);
+bx(br, 10, 9, 17, 0, 12.5, 0, bf); bx(br, 9, 2.5, 6, 0, 17.5, 3.5, bf);   // тело и холка
+bx(br, 9, 8, 7, 0, 15, 11.5, bf);                                          // голова
+bx(br, 5, 4, 3, 0, 13, 16.5, bm); bx(br, 2.2, 1.4, 0.5, 0, 14.6, 18.1, BLK); // морда и нос
+for (const s of [-1, 1]) { bx(br, 3, 3, 1.5, s * 3.6, 20, 10, bf); bx(br, 1.6, 1.6, 0.4, s * 3.6, 20, 10.8, bm); bx(br, 1.2, 1.4, 0.3, s * 2.2, 16.5, 15.1, BLK); }
+bx(br, 2.5, 2.5, 1.5, 0, 14, -9, bf);
+label(br, '熊', 1.65); br.position.set(4.3, 0, 0.1); br.rotation.y = -0.6; world.add(br); animals.push(br);
+
+// ---------- Вкусняшки (лежат перед животными) ----------
+const foods = [];
+function food(hz, py, ru, who, x, z, build) {
+  const f = new T.Group(); f.userData = { hz, py, ru: ru + ' — любит ' + who };
+  build(f); f.position.set(x, 0.02, z + 1.4); world.add(f); foods.push(f); animals.push(f);
+}
+food('鱼', 'yú', 'рыба', '猫', -5.6, 0, f => {      // рыба
+  const b = M(nz('#7FA6C9', 0.1));
+  bx(f, 2, 3, 7, 0, 2.5, 0, b); bx(f, 1, 4, 2, 0, 2.5, -4.5, M(nz('#5C86AD', 0.1))); bx(f, 2.2, 0.8, 0.8, 0, 3, 2.8, BLK);
+});
+food('肉', 'ròu', 'мясо', '狗', -3.2, 0.2, f => {   // кусок мяса с косточкой
+  bx(f, 6, 3, 5, 0, 1.5, 0, M(nz('#B8433A', 0.1))); bx(f, 6.2, 0.8, 5.2, 0, 2.2, 0, M(nz('#F0D8C8', 0.05)));
+  bx(f, 1.5, 1.5, 4, 0, 1.5, 4, M(nz('#EFE9DC', 0.04)));
+});
+food('竹子', 'zhúzi', 'бамбук', '小熊猫 и 熊猫', 0.4, 0, f => {   // связка бамбука
+  const g = M(nz('#6FA83A', 0.1)), n = M(nz('#4E7F25', 0.08));
+  for (const [x, z] of [[-1.5, 0], [0, 1], [1.5, -0.5]]) { bx(f, 1.2, 10, 1.2, x, 5, z, g); bx(f, 1.4, 0.6, 1.4, x, 3.5, z, n); bx(f, 1.4, 0.6, 1.4, x, 7, z, n); }
+  bx(f, 2.5, 0.4, 1.5, 2, 9, -0.5, M(nz('#7DB848', 0.1)));
+});
+food('蜂蜜', 'fēngmì', 'мёд', '熊', 4.3, 0.1, f => {   // горшочек мёда
+  bx(f, 5, 5, 5, 0, 2.5, 0, M(nz('#E0A02A', 0.1))); bx(f, 5.4, 1.5, 5.4, 0, 5.4, 0, M(nz('#8A5A2A', 0.08)));
+  bx(f, 3, 1.5, 0.3, 0, 3, 2.6, M(nz('#F3D27A', 0.05)));
+});
+food('苹果', 'píngguǒ', 'яблоко', '龙', 6.2, -0.8, f => {   // яблоко
+  bx(f, 4, 4, 4, 0, 2, 0, M(nz('#C8342A', 0.1))); bx(f, 0.6, 1.5, 0.6, 0, 4.7, 0, M(nz('#5A3A1A', 0.05))); bx(f, 1.6, 0.4, 1, 0.9, 4.9, 0, M(nz('#5D8C3A', 0.08)));
+});
+
+// ---------- Вращение мышкой и подсказки ----------
+let rotY = 0, drag = false, lx = 0;
+const cv = ren.domElement, ray = new T.Raycaster(), nd = new T.Vector2();
+cv.addEventListener('pointerdown', e => { drag = true; lx = e.clientX; cv.style.cursor = 'grabbing'; });
+addEventListener('pointerup', () => { drag = false; cv.style.cursor = 'grab'; });
+cv.addEventListener('pointermove', e => {
+  if (drag) { rotY += (e.clientX - lx) * 0.01; lx = e.clientX; }
+  nd.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(nd, cam);
+  const hit = ray.intersectObjects(animals, true)[0];
+  if (!hit) { tip.style.display = 'none'; return; }
+  let o = hit.object; while (o && !o.userData.hz) o = o.parent;
+  const d = o.userData;
+  tip.querySelector('.h').textContent = d.hz; tip.querySelector('.p').textContent = d.py; tip.querySelector('.r').textContent = d.ru;
+  tip.style.display = 'block';
+  let x = e.clientX + 14; if (x + tip.offsetWidth > innerWidth) x -= tip.offsetWidth + 28;
+  tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+});
+
+const clk = new T.Clock();
+(function loop() {
+  const t = clk.getElapsedTime();
+  if (!drag) rotY += 0.002; world.rotation.y = rotY;
+  wl.rotation.z = Math.sin(t * 4) * 0.5; wr.rotation.z = -Math.sin(t * 4) * 0.5; dr.position.y = 2.0 + Math.sin(t * 2) * 0.08; foods.forEach((f, i) => f.rotation.y = t * 1.2 + i);
+  ct.rotation.y = Math.sin(t * 2) * 0.3; dt.rotation.y = Math.sin(t * 6) * 0.4;
+  ren.render(scene, cam); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>中国 — макет: деревня, аллея славы, паркур, наряды</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8DB4DE; font-family: "Trebuchet MS", Arial, sans-serif; }
+  canvas { display: block; cursor: grab; }
+  #tabs { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 2; }
+  .tab { background: #6b6b6b; border: 3px solid #2a2a2a; color: #fff; font-size: 17px; padding: 7px 14px; cursor: pointer; font-family: inherit; box-shadow: inset -3px -3px 0 #4a4a4a, inset 3px 3px 0 #8a8a8a; }
+  .tab:hover { background: #7f86b8; }
+  .tab.on { background: #B8332A; }
+  #about { position: absolute; left: 12px; bottom: 12px; max-width: 560px; color: #fff; background: rgba(20,16,28,.8); border: 2px solid #555; padding: 10px 14px; font-size: 15px; line-height: 1.5; }
+  #about b { color: #ffe066; }
+  #tip { position: absolute; display: none; pointer-events: none; background: #170C22; border: 2px solid #3B1C6E; padding: 6px 10px; min-width: 90px; z-index: 3; }
+  #tip .h { font-size: 26px; color: #fff; }
+  #tip .p { font-size: 17px; color: #F2D06B; }
+  #tip .r { font-size: 14px; color: #C9C3D6; max-width: 280px; }
+  #hint { position: absolute; right: 12px; bottom: 12px; color: #fff; background: rgba(0,0,0,.45); padding: 6px 10px; font-size: 14px; }
+  #err { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 18px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="tabs">
+  <button class="tab" data-z="0">1 · Деревня</button>
+  <button class="tab" data-z="1">2 · Аллея славы</button>
+  <button class="tab" data-z="2">3 · Паркур</button>
+  <button class="tab" data-z="3">4 · Наряды</button>
+</div>
+<div id="about"></div>
+<div id="tip"><div class="h"></div><div class="p"></div><div class="r"></div></div>
+<div id="hint">Потяни мышкой — повернуть · колёсико — ближе/дальше · наведи — иероглиф и перевод</div>
+<div id="err">Не загрузилась 3D-библиотека: lib/three.min.js должен лежать рядом.</div>
+<script src="lib/three.min.js"></script>
+<script src="models.js"></script>
+<script>
+"use strict";
+if (!window.THREE) { document.getElementById("err").style.display = "flex"; throw new Error("no three"); }
+const tip = document.getElementById("tip");
+
+// ---------- Сцена ----------
+const scene = new T.Scene();
+scene.background = new T.Color("#8DB4DE");
+const cam = new T.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 400);
+const ren = new T.WebGLRenderer({ antialias: false });
+ren.setPixelRatio(Math.min(devicePixelRatio, 2)); ren.setSize(innerWidth, innerHeight);
+document.body.insertBefore(ren.domElement, document.body.firstChild);
+addEventListener("resize", () => { ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+scene.add(new T.HemisphereLight(0xffffff, 0x556644, 0.9));
+const sunL = new T.DirectionalLight(0xffffff, 0.55); sunL.position.set(0.4, 1, 0.6); scene.add(sunL);
+
+// ---------- Блоки (пиксельные текстуры 16×16) ----------
+const KINDS = {};
+function kind(key, hz, py, ru, mat) { KINDS[key] = { mat, info: { hz, py, ru } }; }
+const P = (b, a = 0.1) => sh(b, rnd(a));
+kind("path", "石板", "shíbǎn", "каменная плитка", M((x, y) => (x % 8 === 0 || y % 8 === 0) ? P("#6E6E6E", 0.05) : P("#A3A3A0", 0.08)));
+kind("marble", "汉白玉", "hànbáiyù", "белый мрамор", M(() => P("#E9E6DD", 0.04)));
+kind("redcol", "红柱", "hóng zhù", "красная колонна", M(x => (x < 2 || x > 13) ? P("#7E1D16", 0.05) : (x === 6 || x === 7) ? P("#D9473A", 0.05) : P("#B32A20", 0.06)));
+kind("whitewall", "白墙", "bái qiáng", "белая стена", M((x, y) => y > 13 ? P("#8A8A8A", 0.05) : P("#EFEBE2", 0.03)));
+const tile = base => M((x, y) => (y % 4 === 3) ? sh(base, 0.6) : (x % 4 === ((y >> 2) % 2) * 2) ? sh(base, 0.78) : P(base, 0.07));
+kind("tileDark", "瓦", "wǎ", "черепица", tile("#566270"));
+kind("tileGreen", "绿瓦", "lǜ wǎ", "зелёная черепица", tile("#2F7A55"));
+kind("tileGold", "黄瓦", "huáng wǎ", "жёлтая (императорская) черепица", tile("#D9A520"));
+kind("gold", "金子", "jīnzi", "золото", M(() => P("#F2C230", 0.1)));
+kind("paint", "彩画", "cǎihuà", "расписная балка", M((x, y) => (y < 2 || y > 13) ? P("#C9A227", 0.05) : (x % 8 === 3 && y > 5 && y < 10) ? "#F2D06B" : y < 6 ? P("#2E6FA8", 0.06) : y < 10 ? P("#2F8A5B", 0.06) : P("#2E6FA8", 0.06)));
+kind("lattice", "窗", "chuāng", "резное окно", M((x, y) => (x < 1 || y < 1 || x > 14 || y > 14) ? P("#6B2A1A", 0.05) : (x % 4 === 0 || y % 4 === 0 || x === y) ? P("#8A3A22", 0.06) : P("#F3E6C4", 0.03)));
+kind("door", "门", "mén", "дверь / ворота", M((x, y) => (x === 7 || x === 8) ? P("#5A1410", 0.05) : (x % 4 === 2 && y % 4 === 2) ? "#F2C230" : P("#B32A20", 0.06)));
+kind("lantern", "灯笼", "dēnglong", "фонарик", lam(canvasTex((x, y) => (y < 2 || y > 13) ? P("#E0B44A", 0.05) : (y === 7 || y === 8) ? "#E0B44A" : P("#D0352A", 0.08)), { emissive: new T.Color("#7a1a0c") }));
+kind("rope", "绳子", "shéngzi", "верёвка", C("#3a2a1a"));
+kind("water", "水", "shuǐ", "вода", lam(canvasTex(() => P("#3B6FD8", 0.07)), { transparent: true, opacity: 0.8 }));
+kind("lotus", "荷叶", "hé yè", "лист лотоса", M((x, y) => Math.hypot(x - 7.5, y - 7.5) < 1.5 ? "#9CCB5E" : P("#3F8F3A", 0.1)));
+kind("lotusFlower", "荷花", "hé huā", "цветок лотоса", M((x, y) => y > 11 ? "#F7E26B" : P("#F4A7C3", 0.08)));
+kind("log", "木头", "mùtou", "бревно", M(x => (x % 5 === 1) ? P("#3E2A1A", 0.06) : P("#55392A", 0.1)));
+kind("blossom", "桃花", "táo huā", "цветы персика", M(() => Math.random() < 0.15 ? "#FFFFFF" : P("#F2A6C4", 0.1)));
+kind("leaves", "树叶", "shùyè", "листья", M(() => Math.random() < 0.12 ? "#2A4D1C" : P("#3F6E2A", 0.18)));
+kind("bamboo", "竹子", "zhúzi", "бамбук", M((x, y) => (y % 6 === 0) ? P("#56782A", 0.05) : (x === 7 || x === 8) ? P("#8DB548", 0.05) : P("#73A23A", 0.07)));
+kind("stone", "石头", "shítou", "камень", M(() => P("#7D7D7D", 0.12)));
+kind("snow", "雪", "xuě", "снег", M(() => P("#F4F7FA", 0.03)));
+kind("greatwall", "长城", "Chángchéng", "Великая Китайская стена", M((x, y) => (y % 4 === 3 || (x + ((y >> 2) % 2) * 4) % 8 === 0) ? P("#8E8370", 0.05) : P("#C2B79E", 0.07)));
+kind("cloud", "云", "yún", "облако (как у Царя обезьян)", lam(canvasTex(() => P("#FFFFFF", 0.03)), { emissive: new T.Color("#555555") }));
+kind("flag", "旗子", "qízi", "флажок-чекпоинт: здесь задание", M((x, y) => (x > 5 && x < 10 && y > 3 && y < 12 && !(x === 7 && y === 9)) && (y < 8 || x === 7 || x === 8) ? "#F2D06B" : P("#C8302A", 0.06)));
+kind("carpet", "红地毯", "hóng dìtǎn", "красная дорожка", M((x, y) => (x < 2 || x > 13) ? P("#D9A520", 0.06) : P("#A3241C", 0.06)));
+kind("bell", "钟", "zhōng", "золотой колокол — финиш!", M(() => P("#E3B02A", 0.1)));
+kind("fence", "篱笆", "líba", "заборчик", M((x, y) => (y % 5 === 0) ? P("#5A4024", 0.05) : P("#8C6A3E", 0.08)));
+kind("farm", "田", "tián", "грядка — посади бамбук или яблоню", M((x, y) => (x % 4 < 2) ? P("#3E2716", 0.08) : P("#5C3A20", 0.08)));
+kind("apple", "苹果", "píngguǒ", "яблоко — выросло на грядке", M(() => P("#C8342A", 0.08)));
+kind("wood", "木板", "mùbǎn", "доски", M((x, y) => (y % 4 === 3) ? P("#6E5430", 0.06) : P("#9C7B4A", 0.07)));
+
+// Мир собирается из «ячеек». Одна функция ставит блок (можно уменьшенный и сдвинутый).
+const lists = {}; let OX = 0;
+function B(key, x, y, z, sx = 1, sy = 1, sz = 1, dx = 0, dy = 0, dz = 0) {
+  (lists[key] = lists[key] || []).push([OX + x + 0.5 + dx, y + sy / 2 + dy, z + 0.5 + dz, sx, sy, sz]);
+}
+function fill(key, x0, y0, z0, x1, y1, z1) {
+  for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) B(key, x, y, z);
+}
+// Китайская крыша: слои сужаются к коньку, углы первого слоя загнуты вверх, на коньке — золото
+function roof(key, x0, z0, x1, z1, y, horns = true) {
+  let first = true;
+  for (;;) {
+    fill(key, x0, y, z0, x1, y, z1);
+    if (first && horns) for (const [cx, cz, sx, sz] of [[x0, z0, -1, -1], [x1, z0, 1, -1], [x0, z1, -1, 1], [x1, z1, 1, 1]]) {
+      B(key, cx, y + 1, cz, 0.7, 0.6, 0.7, sx * 0.3, 0, sz * 0.3);
+      B("gold", cx, y + 1.6, cz, 0.25, 0.3, 0.25, sx * 0.45, 0, sz * 0.45);
+    }
+    first = false;
+    if (x1 - x0 <= 0 || z1 - z0 <= 0) {
+      B("gold", x0, y + 1, z0, 0.45, 0.5, 0.45); if (x1 !== x0 || z1 !== z0) B("gold", x1, y + 1, z1, 0.45, 0.5, 0.45);
+      return y + 1;
+    }
+    x0++; z0++; x1--; z1--; y++;
+  }
+}
+function lanternAt(x, y, z, dx = 0, dz = 0, big = 1) {
+  B("lantern", x, y, z, 0.55 * big, 0.7 * big, 0.55 * big, dx, 0.05, dz);
+  B("rope", x, y + 0.7 * big, z, 0.06, 0.95 - 0.7 * big + 0.3, 0.06, dx, 0.05, dz);
+}
+function lanternPost(x, z) {
+  for (let y = 0; y < 3; y++) B("redcol", x, y, z, 0.3, 1, 0.3);
+  B("redcol", x, 3, z, 0.3, 0.3, 0.3);
+  B("gold", x, 3.3, z, 0.35, 0.15, 0.35);
+  lanternAt(x, 2, z, 0, 0, 1.2);
+}
+function blossomTree(x, z, pink = true) {
+  for (let y = 0; y < 3; y++) B("log", x, y, z);
+  const lv = pink ? "blossom" : "leaves";
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let y = 3; y <= 5; y++) {
+    const r = Math.abs(dx) + Math.abs(dz) + (y === 5 ? 2 : 0);
+    if (r <= 3 && !(dx === 0 && dz === 0 && y === 3)) B(lv, x + dx, y, z + dz);
+  }
+  B("log", x, 3, z);
+}
+function ground(ox, size = 36) {
+  const tex = texFrom(canvasTex(nz("#5D8C3A", 0.15))); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(size, size);
+  const g = new T.Mesh(new T.BoxGeometry(size, 1, size), [C("#79553A"), C("#79553A"), new T.MeshLambertMaterial({ map: tex }), C("#79553A"), C("#79553A"), C("#79553A")]);
+  g.position.set(ox, -0.5, 0); g.userData = { hz: "草", py: "cǎo", ru: "трава" }; scene.add(g); picks.push(g);
+}
+const picks = [];      // всё, на что можно навести мышку
+const anim = [];       // анимации: функции (t) => {}
+
+// Табличка с надписью (牌匾): иероглифы золотом на синем
+function plaque(x, y, z, w, h, text, py, ru, bg = "#1E3A6E", fg = "#F2D06B", rotY = 0) {
+  const cv = textCanvas([{ text, font: `bold ${Math.floor(150 / Math.max(1.6, text.length * 0.9))}px serif`, color: fg, y: 70 }], 256, 128, bg);
+  const g2 = cv.getContext("2d"); g2.strokeStyle = fg; g2.lineWidth = 8; g2.strokeRect(6, 6, 244, 116);
+  const t = new T.CanvasTexture(cv);
+  const side = C(bg), front = new T.MeshLambertMaterial({ map: t });
+  const m = new T.Mesh(new T.BoxGeometry(w, h, 0.2), [side, side, side, side, front, front]);
+  m.position.set(OX + x, y, z); m.rotation.y = rotY; m.userData = { hz: text, py, ru }; scene.add(m); picks.push(m); return m;
+}
+// Каменный лев 石狮子
+function lion(x, z, rotY) {
+  const g = new T.Group(), st = M(nz("#8C8C88", 0.1)), dk = M(nz("#6E6E6A", 0.1));
+  bx(g, 18, 8, 22, 0, 4, 0, M(nz("#E9E6DD", 0.04)));                // постамент
+  bx(g, 10, 10, 12, 0, 13, -3, st);                                   // тело
+  bx(g, 3, 9, 3, -3.5, 12.5, 4, st); bx(g, 3, 9, 3, 3.5, 12.5, 4, st);  // передние лапы
+  bx(g, 11, 11, 9, 0, 22, 1, dk);                                     // грива
+  bx(g, 8, 8, 4, 0, 22, 6.5, st);                                     // морда
+  for (const s of [-1, 1]) { bx(g, 2, 1.5, 0.5, s * 2, 24, 8.6, C("#2a2a2a")); bx(g, 2.5, 2.5, 2.5, s * 4.5, 27.5, 1, dk); }
+  bx(g, 4, 1.5, 0.5, 0, 20, 8.6, C("#5a2a2a"));
+  bx(g, 5, 5, 5, 4, 10.5, 7, M(nz("#8C8C88", 0.08)));                   // шар под лапой
+  for (let i = 0; i < 5; i++) bx(g, 2.2, 2.2, 2.2, -4 + i * 2, 27 + (i % 2), -2.5, dk); // кудри
+  g.position.set(OX + x + 0.5, 0, z + 0.5); g.rotation.y = rotY; g.scale.setScalar(1.2);
+  g.userData = { hz: "石狮子", py: "shí shīzi", ru: "каменный лев — охраняет ворота" };
+  scene.add(g); picks.push(g); return g;
+}
+function sprite(txt, x, y, z) { const g = new T.Group(); g.position.set(OX + x, y, z); label(g, txt, 0); scene.add(g); }
+
+// =====================================================================
+// 1. ДЕРЕВНЯ: ворота 牌坊, два домика, мостик над прудом с лотосами, беседка 亭子
+// =====================================================================
+OX = 0; ground(0, 54);
+// Ворота 牌坊 páifāng (3 прохода)
+for (const x of [-5, -2, 2, 5]) { for (let y = 0; y <= 4; y++) B("redcol", x, y, 10); B("marble", x, 0, 10, 1.5, 0.5, 1.5); }
+fill("paint", -6, 5, 10, 6, 5, 10);
+fill("paint", -6, 6, 10, -2, 6, 10); fill("paint", 2, 6, 10, 6, 6, 10); fill("paint", -1, 6, 10, 1, 6, 10);
+roof("tileGreen", -7, 9, -2, 11, 7); roof("tileGreen", 2, 9, 7, 11, 7);
+roof("tileGreen", -3, 9, 3, 11, 8);
+plaque(0.5, 6.5, 11.12, 2.8, 1.25, "你好", "nǐ hǎo", "табличка на воротах: «Привет!»");
+lanternAt(-4, 3.3, 10, 0.5); lanternAt(0, 3.3, 10, 0, 0, 1.2); lanternAt(3, 3.3, 10, 0.5);
+lion(-7, 12, 0); lion(7, 12, 0);
+// Дорожка
+for (let z = 15; z >= -9; z--) for (let x = -1; x <= 1; x++) B("path", x, 0, z, 1, 0.08, 1);
+for (const z of [1, -3, -7]) { lanternPost(-3, z); lanternPost(3, z); }
+
+// Домик А: белые стены, красные колонны, тёмная черепица, двери с 福
+(function houseA() {
+  const x0 = -13, x1 = -7, z0 = -5, z1 = -1;
+  fill("marble", x0 - 1, 0, z0 - 1, x1 + 1, 0, z1 + 1);  // каменное основание (низкое)
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const edge = x === x0 || x === x1 || z === z0 || z === z1; if (!edge) continue;
+    for (let y = 1; y <= 3; y++) {
+      const col = (z === z1 && (x - x0) % 2 === 0) || ((x === x0 || x === x1) && (z === z0 || z === z1 || z === -3));
+      let k = col ? "redcol" : "whitewall";
+      if (!col && y === 2 && (x === -12 || x === -8) && z === z1) k = "lattice";
+      if (!col && y === 2 && (x === x0 || x === x1) && (z === -4 || z === -2)) k = "lattice";
+      if (x === -10 && z === z1 && y <= 2) k = "door";
+      B(k, x, y, z);
+    }
+    B("paint", x, 4, z);
+  }
+  roof("tileDark", x0 - 1, z0 - 1, x1 + 1, z1 + 1, 5);
+  plaque(-9.5, 2.3, 0.12, 0.55, 0.55, "福", "fú", "«счастье» — вешают на дверь на Новый год", "#C8302A", "#F2D06B").rotation.z = Math.PI / 4;
+  plaque(-9.5, 4.3, 0.16, 2.2, 0.7, "我家", "wǒ jiā", "«мой дом»", "#1E3A6E");
+  lanternAt(-12, 3.2, 0); lanternAt(-8, 3.2, 0);
+  for (const [bxp, bzp, h] of [[-16, -7, 5], [-15, -8, 4], [-16, -4, 6], [-15, -5, 3], [-16, -2, 5]]) for (let y = 0; y < h; y++) B("bamboo", bxp, y, bzp, 0.3, 1, 0.3);
+})();
+
+// Домик Б: двухэтажный 楼 с зелёной черепицей и балкончиком
+(function houseB() {
+  const x0 = 8, x1 = 12, z0 = -7, z1 = -3;
+  fill("marble", x0 - 1, 0, z0 - 1, x1 + 1, 0, z1 + 1);
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const edge = x === x0 || x === x1 || z === z0 || z === z1; if (!edge) continue;
+    const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
+    for (let y = 1; y <= 3; y++) B(corner ? "redcol" : (x === 10 && z === z1 && y <= 2 ? "door" : "lattice"), x, y, z);
+  }
+  roof("tileGreen", x0 - 1, z0 - 1, x1 + 1, z1 + 1, 4, true);   // нижний пояс крыши
+  for (let x = x0 + 1; x <= x1 - 1; x++) for (let z = z0 + 1; z <= z1 - 1; z++) {
+    const edge = x === x0 + 1 || x === x1 - 1 || z === z0 + 1 || z === z1 - 1; if (!edge) continue;
+    const corner = (x === x0 + 1 || x === x1 - 1) && (z === z0 + 1 || z === z1 - 1);
+    for (let y = 5; y <= 6; y++) B(corner ? "redcol" : "lattice", x, y, z);
+  }
+  for (let x = x0; x <= x1; x++) B("redcol", x, 5, z1, 1, 0.35, 0.15, 0, 0, 0.42);   // перила балкона
+  roof("tileGreen", x0, z0, x1, z1, 7);
+  lanternAt(9, 2.6, z1 + 1); lanternAt(11, 2.6, z1 + 1);
+})();
+
+// Пруд с лотосами и горбатый мостик 桥
+for (let x = 3; x <= 13; x++) for (let z = 3; z <= 8; z++) {
+  const rim = x === 3 || x === 13 || z === 3 || z === 8;
+  B(rim ? "marble" : "water", x, 0, z, 1, rim ? 0.35 : 0.12, 1);
+}
+[0.35, 0.6, 0.85, 1.05, 1.15, 1.05, 0.85, 0.6, 0.35].forEach((h, i) => { B("marble", 4 + i, 0, 5, 1, h, 1); B("marble", 4 + i, 0, 6, 1, h, 1); B("redcol", 4 + i, h, 4, 0.15, 0.45, 0.15, 0, 0, 0.45); B("redcol", 4 + i, h, 7, 0.15, 0.45, 0.15, 0, 0, -0.45); });
+for (const [x, z] of [[5, 4], [8, 7], [11, 4], [12, 7], [4, 7]]) { B("lotus", x, 0.12, z, 0.85, 0.05, 0.85); B("lotusFlower", x, 0.17, z, 0.3, 0.3, 0.3, 0.15, 0, 0.1); }
+blossomTree(15, 13); blossomTree(-15, 9); blossomTree(-12, 15, false);
+
+// Беседка 亭子
+for (const [x, z] of [[-2, -14], [2, -14], [-2, -10], [2, -10]]) for (let y = 1; y <= 3; y++) B("redcol", x, y, z);
+fill("marble", -3, 0, -15, 3, 0, -9);
+for (let x = -1; x <= 1; x++) { B("redcol", x, 1, -14, 1, 0.5, 0.2); }
+for (let z = -13; z <= -11; z++) { B("redcol", -2, 1, z, 0.2, 0.5, 1); B("redcol", 2, 1, z, 0.2, 0.5, 1); }
+roof("tileGold", -3, -15, 3, -9, 4);
+B("marble", 0, 1, -12, 0.9, 0.8, 0.9);
+lanternAt(-2, 2.4, -10, 0, 0.6); lanternAt(2, 2.4, -10, 0, 0.6);
+
+// Большой участок «空地» — свободная земля: тут дети сами строят и сажают
+(function freeLand() {
+  const x0 = 18, x1 = 26, z0 = -24, z1 = 24;
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const ex = x === x0 || x === x1, ez = z === z0 || z === z1; if (!ex && !ez) continue;
+    if (x === x0 && (z === 0 || z === 1)) continue;                  // калитка со стороны деревни
+    B("fence", x, 0, z, 0.25, 1, 0.25);
+    if (ez) B("fence", x, 0, z, 1, 0.15, 0.15, 0, 0.55, 0); else B("fence", x, 0, z, 0.15, 0.15, 1, 0, 0.55, 0);
+  }
+  for (const [zr, crop] of [[18, "bamboo"], [19, "bamboo"], [21, "apple"], [22, "apple"]]) for (let x = 20; x <= 24; x++) {
+    B("farm", x, 0, zr, 1, 0.15, 1);
+    if (crop === "bamboo") { const hh = 0.5 + ((x * 7 + zr) % 3) * 0.4; B("bamboo", x, 0.15, zr, 0.18, hh, 0.18, -0.2, 0, 0); B("bamboo", x, 0.15, zr, 0.18, hh * 0.8, 0.18, 0.2, 0, 0.15); }
+    else { B("leaves", x, 0.15, zr, 0.7, 0.6, 0.7); if ((x + zr) % 2) { B("apple", x, 0.5, zr, 0.18, 0.18, 0.18, 0.3, 0, 0.1); B("apple", x, 0.3, zr, 0.18, 0.18, 0.18, -0.2, 0, -0.3); } }
+  }
+  B("water", 22, 0, 20, 5, 0.12, 0.6, 0, 0, 0);                        // канавка с водой между грядками
+  // недостроенный домик — дети продолжают сами
+  fill("wood", 20, 0, -6, 24, 0, -2);
+  for (let x = 20; x <= 24; x++) for (const z of [-6, -2]) for (let y = 1; y <= ((x * 3 + z) % 3) + 1; y++) if (!(z === -2 && x === 22)) B("wood", x, y, z);
+  for (let z = -5; z <= -3; z++) B("wood", 20, 1, z);
+  B("log", 25, 0, -8); B("log", 25, 1, -8); B("stone", 24, 0, -9); B("stone", 25, 0, -9); B("wood", 23, 0, -9);
+  plaque(19.6, 1.2, -14.5, 1.6, 0.8, "空地", "kòngdì", "свободная земля — строй что хочешь!", "#8C6A3E", "#2A1A0A", Math.PI / 2);
+  plaque(19.6, 1.2, 20.5, 1.2, 0.8, "田", "tián", "грядки: бамбук 竹子 и яблони 苹果", "#8C6A3E", "#2A1A0A", Math.PI / 2);
+  for (const z of [-14.5, 20.5]) B("fence", 19, 0, Math.floor(z), 0.2, 0.9, 0.2, 0, 0, 0);
+})();
+blossomTree(-22, -18); blossomTree(-21, 18, false); blossomTree(22, -20, false);
+
+// =====================================================================
+// 2. АЛЛЕЯ СЛАВЫ: арка, статуи на постаментах, табличка с именем, пагода 塔 в конце
+// =====================================================================
+OX = 48; ground(48);
+for (const x of [-2, 2]) { for (let y = 0; y <= 4; y++) B("redcol", x, y, 13); B("marble", x, 0, 13, 1.5, 0.5, 1.5); }
+fill("paint", -3, 5, 13, 3, 5, 13); fill("paint", -3, 6, 13, -2, 6, 13); fill("paint", 2, 6, 13, 3, 6, 13);
+roof("tileGold", -4, 12, 4, 14, 7);
+plaque(0.5, 6.5, 14.12, 2.8, 1.25, "中国", "Zhōngguó", "«Китай» — арка Аллеи славы");
+lion(-5, 15, 0); lion(5, 15, 0);
+for (let z = 16; z >= -12; z--) for (let x = -1; x <= 1; x++) B(x === 0 ? "carpet" : "path", x, 0, z, 1, 0.08, 1);
+const STATUES = [
+  { hz: "成龙", py: "Chéng Lóng", ru: "Джеки Чан — актёр, кунг-фу", hair: "short", pose: "kungfu" },
+  { hz: "姚明", py: "Yáo Míng", ru: "Яо Мин — баскетболист-великан", hair: "short", pose: "ball", scale: 1.3 },
+  { hz: "谷爱凌", py: "Gǔ Àilíng", ru: "Гу Айлин — олимпийская чемпионка (лыжи)", hair: "long", pose: "ski" },
+  { hz: "李连杰", py: "Lǐ Liánjié", ru: "Джет Ли — актёр, ушу", hair: "short", pose: "kungfu2" },
+  { hz: "刘亦菲", py: "Liú Yìfēi", ru: "Лю Ифэй — актриса, сыграла Мулан", hair: "long", pose: "sword" },
+  { hz: "孙悟空", py: "Sūn Wùkōng", ru: "Сунь Укун — Царь обезьян из сказки", hair: "monkey", pose: "staff", gold: true },
+];
+STATUES.forEach((s, i) => {
+  const left = i % 2 === 0, x = left ? -4 : 4, z = 9 - Math.floor(i / 2) * 7;
+  B("marble", x, 0, z, 1.6, 1.3, 1.6);
+  const stone = s.gold ? "#D9A520" : "#9A9A96";
+  const mat = M(nz(stone, 0.08));
+  const h = makeHuman({ skin: stone, hair: s.gold ? "#B8860B" : "#7E7E7A", hairStyle: s.hair, shirtMat: mat, pants: stone, shoes: stone, eyes: s.gold ? "#7a4a00" : "#555", scale: (s.scale || 1) * 1.15 });
+  const a = h.parts.arms, L = h.parts.legs;
+  if (s.pose === "kungfu") { a[0].rotation.x = -1.5; a[1].rotation.z = 1.2; L[0].rotation.x = -0.4; L[1].rotation.x = 0.3; }
+  if (s.pose === "kungfu2") { a[0].rotation.z = -2.6; a[1].rotation.x = -1.4; }
+  if (s.pose === "ball") { a[0].rotation.z = -2.9; bx(a[0], 6, 6, 6, 0, -14, 0, M(nz(stone, 0.05))); }
+  if (s.pose === "ski") { a[0].rotation.x = -0.6; a[1].rotation.x = -0.6; for (const sx of [-2, 2]) bx(h.g, 2, 1, 24, sx, 0.5, 3, M(nz(stone, 0.05))); }
+  if (s.pose === "sword") { a[1].rotation.x = -1.2; bx(a[1], 1, 1, 14, 0, -11, 7, M(nz(stone, 0.05))); }
+  if (s.pose === "staff") { a[1].rotation.x = -0.4; bx(a[1], 1.2, 40, 1.2, 0, -11, 0, C("#C8302A")); }
+  h.g.position.set(OX + x + 0.5, 1.3, z + 0.5); h.g.rotation.y = left ? Math.PI / 2 : -Math.PI / 2;
+  h.g.userData = { hz: s.hz, py: s.py, ru: s.ru + " (статуя)" }; scene.add(h.g); picks.push(h.g);
+  plaque(x + 0.5 + (left ? 0.81 : -0.81), 0.65, z + 0.5, 1.3, 0.65, s.hz, s.py, s.ru, "#7E1D16", "#F2D06B", left ? Math.PI / 2 : -Math.PI / 2);
+  lanternPost(left ? -3 : 3, z - 3);
+});
+// Пагода 塔 в конце аллеи
+(function pagoda() {
+  let y = 0; const zc = -16;
+  fill("marble", -3, 0, zc - 3, 3, 0, zc + 3); y = 1;
+  for (let s = 0; s < 4; s++) {
+    const r = s < 2 ? 2 : 1;
+    for (let x = -r; x <= r; x++) for (let z = zc - r; z <= zc + r; z++) {
+      const edge = Math.abs(x) === r || Math.abs(z - zc) === r; if (!edge) continue;
+      const corner = Math.abs(x) === r && Math.abs(z - zc) === r;
+      for (let k = 0; k < 2; k++) B(corner ? "redcol" : (x === 0 && z === zc + r && s === 0 ? "door" : "lattice"), x, y + k, z);
+    }
+    y += 2;
+    fill("tileDark", -r - 1, y, zc - r - 1, r + 1, y, zc + r + 1);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { B("tileDark", sx * (r + 1), y + 1, zc + sz * (r + 1), 0.7, 0.6, 0.7, sx * 0.3, 0, sz * 0.3); B("gold", sx * (r + 1), y + 1.6, zc + sz * (r + 1), 0.25, 0.3, 0.25, sx * 0.45, 0, sz * 0.45); lanternAt(sx * (r + 1), y - 1, zc + sz * (r + 1)); }
+    y += 1;
+  }
+  for (let k = 0; k < 3; k++) B("gold", 0, y + k, zc, 0.5 - k * 0.12, 1, 0.5 - k * 0.12);
+})();
+blossomTree(-11, 4); blossomTree(11, 0); blossomTree(-11, -8, false); blossomTree(11, -10);
+
+// =====================================================================
+// 3. ПАРКУР в горах: лотосы → бамбук → Великая стена → облака → фонари → пагода с колоколом
+// =====================================================================
+OX = 96; ground(96);
+// Гора на заднем плане
+const mh = (x, z) => z > -4 ? 0 : Math.max(0, Math.round(16 - Math.hypot(x * 0.8, (z + 17) * 1.15) * 0.95 + Math.sin(x * 0.7) * 1.2));
+for (let x = -17; x <= 17; x++) for (let z = -17; z <= -4; z++) {
+  const h = mh(x, z);
+  for (let y = 0; y < h; y++) B(y >= 12 ? "snow" : y === h - 1 && y < 7 ? "leaves" : "stone", x, y, z);
+}
+// 1) Лотосы на пруду
+for (let x = -15; x <= -5; x++) for (let z = 4; z <= 12; z++) { const rim = x === -15 || x === -5 || z === 4 || z === 12; B(rim ? "marble" : "water", x, 0, z, 1, rim ? 0.35 : 0.12, 1); }
+const LOTUS = [[-13, 10], [-11, 9], [-12, 7], [-10, 6], [-8, 7], [-7, 5]];
+LOTUS.forEach(([x, z], i) => { B("lotus", x, 0.12, z, 0.95, 0.06, 0.95); if (i % 2) B("lotusFlower", x, 0.18, z, 0.3, 0.3, 0.3, 0.25, 0, 0.25); });
+// 2) Бамбуковые столбы разной высоты
+[[-4, 5, 2], [-2, 4, 3], [0, 5, 4], [2, 4, 5]].forEach(([x, z, h]) => { for (let y = 0; y < h; y++) B("bamboo", x, y, z, 0.35, 1, 0.35); B("wood", x, h, z, 0.8, 0.15, 0.8); });
+// 3) Великая стена 长城 поднимается в гору (с зубцами, сторожевой башней и прыжком через пролом)
+// стена идёт по склону горы: дорожка 3 блока, зубцы по краям, пролом для прыжка, сторожевая башня
+let wtop = 2; const WT = {};
+for (let z = 3; z >= -13; z--) {
+  const base = Math.max(mh(4, z), mh(5, z), mh(6, z));
+  wtop = Math.max(wtop, base + 2); WT[z] = wtop;
+  if (z === -3 || z === -4) continue;                        // пролом — прыгай!
+  for (let x = 4; x <= 6; x++) for (let y = 0; y < wtop; y++) B("greatwall", x, y, z);
+  for (let x = 4; x <= 6; x++) B("path", x, wtop, z, 1, 0.08, 1);
+  if (z % 2 === 0) for (const x of [3, 7]) { for (let y = Math.max(0, mh(x, z)); y <= wtop; y++) B("greatwall", x, y, z); }
+  else for (const x of [3, 7]) for (let y = Math.max(0, mh(x, z)); y < wtop; y++) B("greatwall", x, y, z);
+  if (z === -8) {                                             // сторожевая башня 烽火台
+    for (let x = 2; x <= 8; x++) for (let zz = -10; zz <= -6; zz++) { const edge = x === 2 || x === 8 || zz === -10 || zz === -6; if (!edge) continue; for (let y = wtop; y <= wtop + 2; y++) if (!(y === wtop + 1 && (x === 5 || zz === -8))) B("greatwall", x, y, zz); }
+    roof("tileDark", 2, -10, 8, -6, wtop + 3);
+  }
+}
+// 4) Облака 云 (качаются)
+const clouds = [[3, 12, -12], [0, 13, -10], [-3, 14, -12]];
+clouds.forEach(([x, y, z], i) => {
+  const g = new T.Group(); const cm = KINDS.cloud.mat;
+  for (const [dx, dz, s] of [[0, 0, 1.6], [0.8, 0.5, 1.1], [-0.8, -0.3, 1.1], [0.2, -0.8, 1]]) { const m = new T.Mesh(new T.BoxGeometry(s, 0.45, s), cm); m.position.set(dx, 0, dz); g.add(m); }
+  g.position.set(OX + x + 0.5, y, z + 0.5); g.userData = KINDS.cloud.info; scene.add(g); picks.push(g);
+  anim.push(t => g.position.y = y + Math.sin(t * 1.3 + i * 2) * 0.35);
+});
+// 5) Платформы-фонари
+[[-6, 15, -10], [-9, 16, -12]].forEach(([x, y, z]) => { B("lantern", x, y - 1.2, z, 1.2, 1.3, 1.2, 0, 0, 0); B("gold", x, y + 0.1, z, 1.3, 0.15, 1.3, 0, 0, 0); B("rope", x, y + 0.25, z, 0.08, 3, 0.08); });
+// 6) Финиш: башня-пагода и золотой колокол 钟
+(function finish() {
+  const xc = -13, zc = -13; let y = 0;
+  for (let s = 0; s < 5; s++) {
+    for (let x = xc - 1; x <= xc + 1; x++) for (let z = zc - 1; z <= zc + 1; z++) { const c = Math.abs(x - xc) === 1 && Math.abs(z - zc) === 1; if (x === xc && z === zc) continue; for (let k = 0; k < 2; k++) B(c ? "redcol" : "lattice", x, y + k, z); }
+    y += 2; fill(s === 4 ? "tileGold" : "tileGreen", xc - 2, y, zc - 2, xc + 2, y, zc + 2);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B("tileGreen", xc + sx * 2, y + 1, zc + sz * 2, 0.7, 0.6, 0.7, sx * 0.3, 0, sz * 0.3);
+    y += 1;
+  }
+  B("bell", xc, y + 0.2, zc, 1.1, 1.2, 1.1); B("gold", xc, y + 1.4, zc, 0.3, 0.6, 0.3);
+})();
+// Флажки-чекпоинты: на каждом — задание по-китайски
+for (const [x, y, z] of [[-14, 0.35, 12], [-6, 0, 3], [3, 0, 4], [5, WT[1] + 0.08, 1], [5, WT[-12] + 0.08, -12], [-13, 15, -11]]) {
+  for (let k = 0; k < 2; k++) B("rope", x, y + k, z, 0.1, 1, 0.1);
+  B("flag", x, y + 1.3, z, 0.08, 0.7, 0.9, 0, 0, 0.5);
+}
+
+// =====================================================================
+// 4. НАРЯДЫ: подиум с героями (любой наряд можно и мальчику, и девочке)
+// =====================================================================
+OX = 144; ground(144, 30);
+fill("marble", -14, 0, -2, 14, 0, 3);
+for (let x = -14; x <= 14; x++) B("carpet", x, 1, 1, 1, 0.05, 1);
+for (let x = -14; x <= 14; x++) for (let y = 1; y <= 5; y++) B(y === 5 ? "paint" : (x % 4 === 0 ? "redcol" : "lattice"), x, y, -3);
+roof("tileGreen", -15, -4, 15, -2, 6, true);
+for (let x = -12; x <= 12; x += 4) lanternAt(x, 4.2, -2);
+const cm = hex => M(nz(hex, 0.05));
+const OUT = [
+  { hz: "汉服", py: "hànfú", ru: "ханьфу — старинный китайский наряд с широкими рукавами",
+    cfg: { hairStyle: "bun", shirt: "#F4B6C8", pants: "#F7D9E3", shoes: "#C8302A", extra(g, p, h) {
+      const lt = cm("#FBE3EA"); p.arms.forEach(a => bx(a, 5.5, 6, 5.5, 0, -8.5, 0, lt)); bx(g, 10, 13, 6, 0, 6.5, 0, cm("#F7D9E3")); bx(g, 8.4, 1.6, 4.6, 0, 13, 0, cm("#C8302A")); bx(h, 0.7, 0.7, 5, 2.4, 10.5, -1, C("#F2C230")); } } },
+  { hz: "旗袍", py: "qípáo", ru: "ципао — платье с воротником-стойкой",
+    cfg: { hairStyle: "long", shirtMat: M((x, y) => (((x * 3 + y * 5) % 11) < 2) ? "#F2C230" : P("#C8302A", 0.05)), sleeve: "#C8302A", pants: "#C8302A", shoes: "#222", extra(g, p, h) {
+      bx(g, 8.6, 11, 4.6, 0, 6.5, 0, M((x, y) => (((x * 3 + y * 5) % 11) < 2) ? "#F2C230" : P("#C8302A", 0.05))); bx(g, 4, 1.4, 4.6, 0, 23.3, 0, C("#F2C230")); bx(h, 2.2, 2.2, 1, 3.6, 8, 1, C("#F48FB1")); } } },
+  { hz: "功夫服", py: "gōngfu fú", ru: "костюм кунг-фу",
+    cfg: { hairStyle: "short", shirt: "#F4F4F0", pants: "#1E1E1E", shoes: "#1E1E1E", extra(g, p) { bx(g, 8.4, 1.6, 4.4, 0, 12.8, 0, C("#1E1E1E")); for (let i = 0; i < 3; i++) bx(g, 1.4, 0.5, 0.3, 0, 20 - i * 2.4, 2.1, C("#1E1E1E")); p.arms[0].rotation.x = -1.3; } } },
+  { hz: "唐装", py: "tángzhuāng", ru: "тан-чжуан — праздничный наряд на Новый год",
+    cfg: { hairStyle: "short", shirtMat: M((x, y) => (x === 7 || x === 8) && y % 4 === 1 ? "#F2C230" : (x === 7 || x === 8) ? "#8E1A14" : P("#C8302A", 0.06)), sleeve: "#C8302A", pants: "#222", shoes: "#111" } },
+  { hz: "熊猫服", py: "xióngmāo fú", ru: "костюм панды (с ушками на капюшоне)",
+    cfg: { hairStyle: "short", shirt: "#F4F2EC", sleeve: "#1E1E22", pants: "#1E1E22", shoes: "#1E1E22", extra(g, p, h) {
+      const w = cm("#F4F2EC"), b = C("#1E1E22"); bx(h, 9, 2, 9, 0, 9, 0, w); bx(h, 9, 8, 1, 0, 4.5, -4.6, w); bx(h, 1, 6, 9, -4.6, 5.5, 0, w); bx(h, 1, 6, 9, 4.6, 5.5, 0, w);
+      for (const s of [-1, 1]) bx(h, 3, 3, 1.5, s * 3.5, 11, 0, b); bx(g, 3, 3, 1.5, 0, 12, -2.5, w); } } },
+  { hz: "龙服", py: "lóng fú", ru: "костюм дракона (рожки, шипы и хвост)",
+    cfg: { hairStyle: "short", shirt: "#4E8A3A", pants: "#3B6E2C", shoes: "#2a3a1a", extra(g, p, h) {
+      const gr = cm("#4E8A3A"), yl = C("#D9B84A"); bx(h, 9, 2, 9, 0, 9, 0, gr); bx(h, 9, 8, 1, 0, 4.5, -4.6, gr);
+      for (const s of [-1, 1]) bx(h, 1.4, 3.5, 1.4, s * 2.6, 11.5, -1, yl);
+      for (const yy of [21, 17, 13]) bx(g, 1.2, 2.4, 2, 0, yy, -3, yl); bx(g, 2.5, 2.5, 9, 0, 9, -6, gr); bx(g, 1.4, 1.4, 2, 0, 9, -11, yl); } } },
+  { hz: "孙悟空", py: "Sūn Wùkōng", ru: "костюм Царя обезьян: золотые доспехи, плащ и посох",
+    cfg: { hairStyle: "short", hair: "#3a2a1a", shirtMat: M((x, y) => (y % 4 === 0 || x % 4 === 0) ? "#B8860B" : P("#F2C230", 0.06)), sleeve: "#C8302A", pants: "#C8302A", shoes: "#1E1E1E", extra(g, p, h) {
+      bx(h, 8.8, 1, 8.8, 0, 7, 0, C("#F2C230")); bx(h, 0.5, 0.5, 12, -2, 9, -5, C("#C8302A")); bx(h, 0.5, 0.5, 12, 2, 9, -5, C("#C8302A"));
+      bx(g, 9, 17, 0.8, 0, 13, -2.6, cm("#C8302A")); p.arms[1].rotation.x = -0.3; bx(p.arms[1], 1.2, 38, 1.2, 0, -11, 0, M((x, y) => (y < 3 || y > 12) ? "#F2C230" : P("#B8332A", 0.05))); } } },
+  { hz: "花木兰", py: "Huā Mùlán", ru: "доспехи Мулан — храброй девушки-воина",
+    cfg: { hairStyle: "bun", shirt: "#B8332A", pants: "#6E1E18", shoes: "#1E1E1E", extra(g, p, h) {
+      const sv = M((x, y) => (y % 3 === 0) ? "#7E8890" : P("#B9C2C9", 0.05)); bx(g, 8.8, 7, 4.8, 0, 20, 0, sv); for (const s of [-1, 1]) bx(g, 5, 2, 5, s * 6, 23.5, 0, sv);
+      bx(g, 8.8, 4, 4.8, 0, 11, 0, sv); bx(g, 0.8, 1, 10, 5, 11, 2, C("#555")); bx(h, 1.2, 4, 1.2, 0, 11, -3, C("#C8302A")); } } },
+  { hz: "嫦娥", py: "Cháng'é", ru: "наряд лунной феи (с кроликом 兔子 tùzi)",
+    cfg: { hairStyle: "buns2", shirt: "#EAF2FF", pants: "#CFE0F7", shoes: "#9DB8E0", extra(g, p, h) {
+      bx(g, 10, 13, 6, 0, 6.5, 0, cm("#CFE0F7")); const rb = cm("#9DB8E0"); bx(g, 14, 1, 1, 0, 16, -3, rb); bx(g, 1, 10, 1, -7, 11, -3, rb); bx(g, 1, 10, 1, 7, 11, -3, rb);
+      p.arms[0].rotation.x = -0.9; const r = cm("#FFFFFF"); bx(p.arms[0], 4, 4, 5, 0, -12, 2.5, r); bx(p.arms[0], 1, 3, 1, -1, -8.5, 3.5, r); bx(p.arms[0], 1, 3, 1, 1, -8.5, 3.5, r); } } },
+  { hz: "运动服", py: "yùndòng fú", ru: "спортивный костюм лыжника (с очками)",
+    cfg: { hairStyle: "long", shirtMat: M((x, y) => (y === 6 || y === 7) ? "#FFFFFF" : P("#2E6FA8", 0.05)), sleeve: "#2E6FA8", pants: "#1E3A6E", shoes: "#F4F4F0", extra(g, p, h) { bx(h, 8.8, 2, 0.6, 0, 7.6, 4.3, C("#F28C28")); bx(h, 8.8, 1.2, 8.8, 0, 7.6, 0, C("#222")); } } },
+];
+OUT.forEach((o, i) => {
+  const hmn = makeHuman(Object.assign({ skin: "#EBC7A4", scale: 1.15 }, o.cfg));
+  const x = -11.25 + i * 2.5;
+  hmn.g.position.set(OX + x, 1.05, 0.6); scene.add(hmn.g);
+  hmn.g.userData = { hz: o.hz, py: o.py, ru: o.ru }; picks.push(hmn.g);
+  label(hmn.g, o.hz, hmn.labelY + 0.15);
+  anim.push(t => { hmn.g.rotation.y = Math.sin(t * 0.8 + i) * 0.45; hmn.parts.head.rotation.y = Math.sin(t * 1.3 + i) * 0.2; });
+});
+// Аксессуары на манекенах (впереди)
+const ACC = [
+  { hz: "猫耳朵", py: "māo ěrduo", ru: "кошачьи ушки", build(h) { const c = C("#3a2a2a"), pk = C("#F4A7C3"); bx(h, 9, 1, 1.2, 0, 8.6, 0, c); for (const s of [-1, 1]) { bx(h, 2.6, 3, 1.2, s * 2.6, 10, 0, c); bx(h, 1.4, 1.8, 0.4, s * 2.6, 9.8, 0.7, pk); } } },
+  { hz: "蝴蝶结", py: "húdiéjié", ru: "бантик", build(h) { const r = C("#E53950"); bx(h, 3, 3, 1, -2, 9.5, 0, r); bx(h, 3, 3, 1, 2, 9.5, 0, r); bx(h, 1.4, 1.4, 1.4, 0, 9.5, 0, C("#B71C3A")); } },
+  { hz: "皇冠", py: "huángguān", ru: "корона", build(h) { const g = C("#F2C230"); bx(h, 9, 1.6, 9, 0, 8.8, 0, g); for (const [x, z] of [[-3.5, -3.5], [0, -4], [3.5, -3.5], [-4, 0], [4, 0], [-3.5, 3.5], [0, 4], [3.5, 3.5]]) bx(h, 1.4, 2.4, 1.4, x, 10.5, z, g); bx(h, 1.2, 1.2, 0.4, 0, 9, 4.6, C("#E53950")); } },
+  { hz: "斗笠", py: "dǒulì", ru: "китайская соломенная шляпа", build(h) { const s = M(nz("#D9BE7A", 0.08)); [[16, 0], [12, 1], [8, 2], [4, 3]].forEach(([w, k]) => bx(h, w, 1, w, 0, 9 + k, 0, s)); } },
+];
+ACC.forEach((a, i) => {
+  // Китайская подставка из красного дерева с золотой каймой и шёлковой подушкой 垫子
+  const g = new T.Group(), rw = M(nz("#7E1D16", 0.06)), gd = C("#D9A520"), silk = M((x, y) => (x + y) % 6 === 0 ? "#F2D06B" : P("#C8302A", 0.04));
+  for (const [lx, lz] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) { bx(g, 2, 13, 2, lx, 6.5, lz, rw); bx(g, 3, 1.5, 3, lx * 1.08, 0.75, lz * 1.08, rw); }
+  bx(g, 15, 2, 15, 0, 14, 0, rw); bx(g, 15.6, 0.6, 15.6, 0, 15.2, 0, gd); bx(g, 13, 2.5, 13, 0, 11.5, 0, rw);
+  for (const sgn of [-1, 1]) { bx(g, 9, 1, 0.6, 0, 11.5, sgn * 6.6, gd); bx(g, 0.6, 1, 9, sgn * 6.6, 11.5, 0, gd); }
+  bx(g, 11, 3, 11, 0, 17, 0, silk);
+  for (const [tx, tz] of [[-5.5, -5.5], [5.5, -5.5], [-5.5, 5.5], [5.5, 5.5]]) { bx(g, 0.8, 0.8, 0.8, tx, 18.3, tz, gd); bx(g, 0.5, 3, 0.5, tx, 15.5, tz, gd); }
+  const h = piv(g, 0, 10.5, 0); a.build(h);
+  g.position.set(OX - 4.5 + i * 3, 0, 6); g.scale.setScalar(1.3); g.userData = { hz: a.hz, py: a.py, ru: a.ru + " (аксессуар на подставке)" };
+  scene.add(g); picks.push(g); label(g, a.hz, 1.55);
+});
+
+// ---------- Собрать все блоки в InstancedMesh ----------
+const unit = new T.BoxGeometry(1, 1, 1), tmpO = new T.Object3D();
+for (const key in lists) {
+  const arr = lists[key], k = KINDS[key];
+  const im = new T.InstancedMesh(unit, k.mat, arr.length);
+  arr.forEach(([x, y, z, sx, sy, sz], i) => { tmpO.position.set(x, y, z); tmpO.scale.set(sx, sy, sz); tmpO.updateMatrix(); im.setMatrixAt(i, tmpO.matrix); });
+  im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.userData = k.info;
+  scene.add(im); picks.push(im);
+}
+
+// ---------- Разделы и камера ----------
+const ZONES = [
+  { x: 7, y: 2, z: 0, d: 54, ph: 0.62, th: 0.5, text: "<b>Деревня</b> (открывается за урок 1). Справа за заборчиком — большой участок <b>空地</b> «свободная земля»: грядки 田 с бамбуком и яблонями, недостроенный домик, место строить что хочешь. Ворота 牌坊 páifāng с табличкой 你好 и каменными львами, два домика: <b>А</b> — белые стены и тёмная черепица, на двери 福; <b>Б</b> — двухэтажный 楼 с зелёной крышей. Мостик над прудом с лотосами, беседка 亭子 с золотой крышей, цветущие персики 桃花, фонарики." },
+  { x: 48, y: 3, z: 0, d: 40, ph: 0.5, th: 0.5, text: "<b>Аллея славы</b>. Арка 中国, красная дорожка, статуи на постаментах с табличками-именами (成龙, 姚明, 谷爱凌, 李连杰, 刘亦菲, 孙悟空), фонари и пагода 塔 в конце. Имена — только для атмосферы, в заданиях их не спрашиваем." },
+  { x: 96, y: 7, z: -2, d: 46, ph: 0.4, th: 0.75, text: "<b>Паркур в горах</b> (урок 3). Красные флажки 旗子 — чекпоинты с заданием. Путь: лотосы на пруду → бамбуковые столбы → Великая стена 长城 с прыжком через пролом → облака 云 Царя обезьян → фонари-платформы → башня-пагода с золотым колоколом 钟." },
+  { x: 144, y: 1.8, z: 1, d: 18, ph: 0.2, th: 0, text: "<b>Наряды для героя</b> — 10 вариантов, любой можно выбрать и мальчику, и девочке (причёску и цвет волос тоже). Впереди — аксессуары на китайских подставках с шёлковыми подушками: кошачьи ушки, бантик, корона, шляпа 斗笠. Новые наряды покупаются за звёздочки 星星." },
+];
+let zone = 0, th = 0, ph = 0.5, dist = 40, drag = null, autoRot = true;
+const target = new T.Vector3();
+function goZone(i) {
+  zone = i; const z = ZONES[i]; target.set(z.x, z.y, z.z); th = z.th; ph = z.ph; dist = z.d; autoRot = true;
+  document.getElementById("about").innerHTML = z.text;
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", +b.dataset.z === i));
+}
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => goZone(+b.dataset.z));
+addEventListener("keydown", e => { if (/^Digit[1-4]$/.test(e.code)) goZone(+e.code.slice(5) - 1); });
+const cvs = ren.domElement, ray = new T.Raycaster(), nd = new T.Vector2();
+cvs.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY }; autoRot = false; cvs.style.cursor = "grabbing"; });
+addEventListener("pointerup", () => { drag = null; cvs.style.cursor = "grab"; });
+cvs.addEventListener("wheel", e => { dist = Math.max(6, Math.min(80, dist * (e.deltaY > 0 ? 1.1 : 0.9))); e.preventDefault(); }, { passive: false });
+cvs.addEventListener("pointermove", e => {
+  if (drag) { th -= (e.clientX - drag.x) * 0.006; ph = Math.max(0.02, Math.min(1.4, ph + (e.clientY - drag.y) * 0.005)); drag.x = e.clientX; drag.y = e.clientY; }
+  nd.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(nd, cam);
+  const hit = ray.intersectObjects(picks, true).find(h => !h.object.isSprite);
+  if (!hit) { tip.style.display = "none"; return; }
+  let o = hit.object; while (o && !(o.userData && o.userData.hz)) o = o.parent;
+  if (!o) { tip.style.display = "none"; return; }
+  const d = o.userData;
+  tip.querySelector(".h").textContent = d.hz; tip.querySelector(".p").textContent = d.py; tip.querySelector(".r").textContent = d.ru;
+  tip.style.display = "block";
+  let x = e.clientX + 14; if (x + tip.offsetWidth > innerWidth) x -= tip.offsetWidth + 28;
+  tip.style.left = x + "px"; tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 6) + "px";
+});
+goZone(0);
+const clk = new T.Clock();
+(function loop() {
+  const t = clk.getElapsedTime();
+  if (autoRot) th += 0.0015;
+  cam.position.set(target.x + Math.sin(th) * Math.cos(ph) * dist, target.y + Math.sin(ph) * dist, target.z + Math.cos(th) * Math.cos(ph) * dist);
+  cam.lookAt(target);
+  anim.forEach(f => f(t));
+  ren.render(scene, cam); requestAnimationFrame(loop);
+})();
+window.D = { goZone, picks, cam };
+</script>
+</body>
+</html>
