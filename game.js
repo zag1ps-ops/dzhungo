@@ -28,6 +28,7 @@ const FOODS = [
   { key: "apple",  hz: "苹果", py: "píngguǒ", ru: "яблоко",   icon: "🍎", lesson: 0 },
   { key: "baozi",  hz: "包子", py: "bāozi",   ru: "пирожок баоцзы", icon: "🥟", lesson: 0 },
   { key: "grass",  hz: "草",   py: "cǎo",     ru: "трава",    icon: "🌿", lesson: 0 },
+  { key: "bone",   hz: "骨头", py: "gǔtou",   ru: "кости (со скелетона 骷髅)", icon: "🦴", lesson: 0 },   // этап 3В-2: только со скелетов, в заданиях не спрашивается
 ];
 const FOOD = Object.fromEntries(FOODS.map(f => [f.key, f]));
 const COUNTRY_WORDS = [   // страны: Китай, Россия, Беларусь (решение автора) — после урока 3
@@ -36,8 +37,8 @@ const COUNTRY_WORDS = [   // страны: Китай, Россия, Белар�
   { hz: "俄罗斯人", py: "Éluósī rén", ru: "россиянин", lesson: 3, bonus: true },
   { hz: "白俄罗斯人", py: "Bái'éluósī rén", ru: "белорус", lesson: 3, bonus: true },
 ];
-const LIKES = { "猫": ["fish"], "狗": ["meat"], "羊": ["grass"], "小熊猫": ["bamboo"], "熊猫": ["bamboo", "baozi"], "熊": ["honey", "fish"], "龙": ["apple"] };
-const BONUS = ANIMAL_WORDS.concat(FOODS.filter(f => f.key !== "grass"));
+const LIKES = { "猫": ["fish"], "狗": ["meat", "bone"], "羊": ["grass"], "小熊猫": ["bamboo"], "熊猫": ["bamboo", "baozi"], "熊": ["honey", "fish"], "龙": ["apple"] };
+const BONUS = ANIMAL_WORDS.concat(FOODS.filter(f => f.key !== "grass" && f.key !== "bone"));
 const ALL_WORDS = WORDS.concat(BONUS, COUNTRY_WORDS);
 
 // =====================================================================
@@ -118,7 +119,7 @@ const inv = new Array(BLOCKS.length).fill(0);
 const START_INV = { planks: 24, log: 10, stone: 12, dirt: 10, whitewall: 12, redcol: 8, tileDark: 12, lattice: 4, door: 2, lantern: 4, fence: 12, farm: 6, sign: 3, glass: 4, path: 8, marble: 6 };
 const hotbar = ["planks", "log", "stone", "whitewall", "redcol", "tileDark", "lattice", "door", "lantern"].map(k => ID[k]);
 let sel = 0;
-const food = { fish: 1, meat: 1, bamboo: 0, honey: 0, apple: 2, baozi: 0, grass: 2 };
+const food = { fish: 1, meat: 1, bamboo: 0, honey: 0, apple: 2, baozi: 0, grass: 2 , bone: 0 };
 let stats = { xp: 0, correct: 0, actions: 0, streak: 0, right: {}, wrong: {}, days: {}, tamed: 0, fish: 0, harvest: 0,
   stars: 0, met: {}, placed: {}, quests: 0, talks: 0, quest: null, sec: 0, today: { d: "", r: 0, w: 0, s: 0 } };   // вторая строка — этап 2
 const PLACEABLE = BLOCKS.filter(b => b && !["water", "bedrock", "doorOpen"].includes(b.key)).map(b => b.id);
@@ -184,6 +185,7 @@ function updatePlayer(dt) {
   const len = Math.hypot(f, s); if (len > 1) { f /= len; s /= len; }
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
   player.vel.x = (-sin * f + cos * s) * speed; player.vel.z = (-cos * f - sin * s) * speed;
+  if (player.kb) { player.vel.x += player.kb.x; player.vel.z += player.kb.z; const k = Math.max(0, 1 - 6 * dt); player.kb.x *= k; player.kb.z *= k; }   // толчок стрелы (mobs.js)
   player.vel.y -= (inWater ? 8 : 24) * dt; player.vel.y = Math.max(player.vel.y, inWater ? -2.5 : -30);
   if (keys.Space && (player.onGround || inWater)) { player.vel.y = inWater ? 3.5 : 8; player.onGround = false; }
   const p = player.pos;
@@ -343,10 +345,10 @@ function bossRound() {
   openQuiz(q, ok => {
     const pets = animals.filter(a => a.tamed).length;
     if (ok) {
-      const dmg = 1 + pets; giant.hp -= dmg; giant.shake = 0.4; beep(90, 0.25, "square", 0.12); updateBoss();
+      const dmg = 1 + pets + swordPower(); giant.hp -= dmg; giant.shake = 0.4; beep(90, 0.25, "square", 0.12); updateBoss();
       if (giant.hp <= 0) { quiz.after = victory; return `Удар! −${dmg}. Великан повержен!`; }
       quiz.after = bossRound;
-      return `Удар! −${dmg}` + (pets ? ` (ты + питомцы: ${pets})` : " — приручи питомцев, будет сильнее!");
+      return `Удар! −${dmg}` + (pets ? ` (ты + питомцы: ${pets})` : " — приручи питомцев, будет сильнее!") + (swordPower() ? ` ⚔️ меч +${swordPower()}` : "");
     }
     giant.hearts--; giant.armL.rotation.x = -1.2; updateBoss();
     if (giant.hearts <= 0) { quiz.after = defeat; return "Великан ударил! Сердечки кончились."; }
@@ -531,7 +533,7 @@ $("qNext").onclick = closeQuiz;
 function giveFood(key, n) { food[key] = (food[key] || 0) + n; }
 function randomFoodKey() {
   if (Math.random() < 0.1) return "baozi";
-  const wanted = animals.filter(a => !a.tamed).flatMap(a => LIKES[a.word.hz]);
+  const wanted = animals.filter(a => !a.tamed).flatMap(a => LIKES[a.word.hz]).filter(k => k !== "bone");
   if (wanted.length && Math.random() < 0.7) return wanted[rint(wanted.length)];
   return ["fish", "meat", "bamboo", "honey", "apple", "grass"][rint(6)];
 }
@@ -694,7 +696,7 @@ function voxelHit() {
 }
 function entityHit() {
   aimRay();
-  const objs = animals.map(a => a.g).concat(decorObjs, people.map(p => p.g)); if (giant.g.visible) objs.push(giant.g);
+  const objs = animals.map(a => a.g).concat(decorObjs, people.map(p => p.g), skels.filter(s => s.g.visible).map(s => s.g)); if (giant.g.visible) objs.push(giant.g);
   const hits = ray.intersectObjects(objs, true).filter(h => !h.object.isSprite);
   if (!hits.length || hits[0].distance > REACH + 4 + camBack()) return null;
   let o = hits[0].object; while (o && !o.userData.word) o = o.parent;
@@ -730,6 +732,7 @@ function updateLook() {
   if (tg && tg.entity) {
     w = tg.entity.userData.word; const a = tg.entity.userData.ref, pp = tg.entity.userData.person;
     if (pp) act = personHint(pp);
+    else if (tg.entity.userData.skel) act = "клик — ударить ⚔️" + (swordPower() ? "" : " (с мечом 剑 сильнее)");
     else if (a) act = a.tamed ? (a.sit ? "сидит · клик — 来 «ко мне»" : "твой питомец ❤️ · клик — 坐 «сиди»") : `клик — покормить: любит ${LIKES[a.word.hz].map(k => FOOD[k].icon + FOOD[k].hz).join(" ")}`;
   } else if (tg && tg.block) {
     const h = tg.block, b = get(h.x, h.y, h.z);
@@ -806,6 +809,7 @@ function toggleDoor(h, b) {
 }
 function useEntity(o) {
   if (o.userData.person) return talkTo(o.userData.person);
+  if (o.userData.skel) return hitSkel(o.userData.skel);
   const a = o.userData.ref;
   if (!a) { const w = o.userData.word; if (w) { say(w.hz); toast(`${w.hz} ${w.py} — ${w.ru}`); } return; }
   if (a.tamed) petClick(a); else feedAnimal(a);
@@ -1071,7 +1075,7 @@ function loop() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   if (active()) updatePlayer(dt);
   syncCamera();
-  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t); updatePlayerModel(dt);
+  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t); updatePlayerModel(dt); updateSkels(dt, t);
   if (active()) { stats.sec = (stats.sec || 0) + dt; bumpToday(true, dt); }
   if ((cropT += dt) > 0.5) { cropT = 0; updateCrops(); }
   clouds.position.x = (t * 0.4) % 40;

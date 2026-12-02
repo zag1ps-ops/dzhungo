@@ -9,6 +9,7 @@ const ARMOR_SLOTS = [
   { key: "body", hz: "盔甲", py: "kuījiǎ", ru: "нагрудник", pl: false, n: 5 },
   { key: "legs", hz: "护腿", py: "hùtuǐ", ru: "поножи", pl: true, n: 4 },
   { key: "feet", hz: "靴子", py: "xuēzi", ru: "ботинки", pl: true, n: 2 },
+  { key: "hand", hz: "剑", py: "jiàn", ru: "меч", pl: false, n: 2, weapon: true },     // этап 3В-2
 ];
 const ARMOR_MATS = [
   { key: "stone", block: "stone", hz: "石", py: "shí", m: "каменный", pl: "каменные", col: "#8C8C88" },
@@ -20,6 +21,7 @@ const MASK = {
   body: [".##..##.", "########", "########", ".######.", ".######.", ".######.", ".######.", "........"],
   legs: ["########", "########", "###..###", "##....##", "##....##", "##....##", "##....##", "........"],
   feet: ["........", "........", "........", ".##..##.", ".##..##.", "###..###", "###..###", "........"],
+  hand: ["......##", ".....###", "....###.", "#..###..", ".####...", "..##....", ".#.##...", "#...#..."],
   wool: ["........", "..####..", ".######.", "########", "########", ".######.", "..####..", "........"],
 };
 const maskIcon = (mask, col) => canvasTex((x, y) => mask[y >> 1][x >> 1] === "#" ? sh(col, ((x >> 1) + (y >> 1)) % 3 === 0 ? 0.85 : 1) : "rgba(0,0,0,0)").toDataURL();
@@ -31,7 +33,8 @@ const things = () => (stats.things = stats.things || {});
 const equip = () => (stats.equip = stats.equip || {});
 const thingN = k => things()[k] || 0;
 function addThing(k, n) { const t = things(); t[k] = Math.max(0, (t[k] || 0) + n); if (!t[k]) delete t[k]; }
-const armorCount = () => ARMOR_SLOTS.filter(s => equip()[s.key]).length;
+const armorCount = () => ARMOR_SLOTS.filter(s => !s.weapon && equip()[s.key]).length;
+const swordPower = () => ({ stone: 1, gold: 2, crystal: 3 })[equip().hand] || 0;   // меч: + к удару по великану и скелету
 
 // ---------- Скины (бесплатные) ----------
 const SKINS = [
@@ -53,7 +56,7 @@ const RECIPES = [
   { out: { b: "door" }, n: 1, ins: [{ b: "planks", n: 4 }], wb: true },
   { out: { b: "sign" }, n: 1, ins: [{ b: "planks", n: 2 }], wb: true },
 ];
-for (const m of ARMOR_MATS) for (const s of ARMOR_SLOTS) RECIPES.push({ out: { t: m.key + "_" + s.key }, n: 1, ins: [{ b: m.block, n: s.n }], wb: true });
+for (const m of ARMOR_MATS) for (const s of ARMOR_SLOTS) RECIPES.push({ out: { t: m.key + "_" + s.key }, n: 1, ins: s.weapon ? [{ b: m.block, n: s.n }, { b: "planks", n: 1 }] : [{ b: m.block, n: s.n }], wb: true });
 
 const infoOf = it => it.b ? BLOCKS[ID[it.b]] : THINGS[it.t];
 const iconOf = it => it.b ? iconURL[ID[it.b]] : THINGS[it.t].icon;
@@ -107,7 +110,7 @@ function renderInv() {
       d.innerHTML = slotHTML(T2.icon, T2.hz, thingN(c.t)); d.title = `${T2.hz} ${T2.py} — ${T2.ru}`;
       d.onclick = () => {
         say(T2.hz);
-        if (T2.armor) { const e = equip(), old = e[T2.armor]; if (old) addThing(old + "_" + T2.armor, 1); e[T2.armor] = T2.mat; addThing(c.t, -1); $("chestNote").innerHTML = `Надето: ${T2.hz} ${T2.py} — ${T2.ru}. +1 ❤️ в бою с великаном`; pvBuild(); }
+        if (T2.armor) { const e = equip(), old = e[T2.armor]; if (old) addThing(old + "_" + T2.armor, 1); e[T2.armor] = T2.mat; addThing(c.t, -1); $("chestNote").innerHTML = `Надето: ${T2.hz} ${T2.py} — ${T2.ru}. ` + (T2.armor === "hand" ? `Удар сильнее: +${swordPower()} ⚔️` : "+1 ❤️ в бою с великаном"); pvBuild(); }
         else $("chestNote").innerHTML = `${T2.hz} ${T2.py} — ${T2.ru}` + (c.t === "wool" ? " (нужна для кровати 床)" : "");
         renderInv();
       };
@@ -133,7 +136,7 @@ function renderInv() {
     d.onclick = () => { say(s.hz); if (!k) { $("chestNote").innerHTML = `${s.hz} ${s.py} — ${s.ru}. Сделай на верстаке 工作台 и надень`; return; } delete e[s.key]; addThing(k, 1); pvBuild(); renderInv(); };
     as.appendChild(d);
   }
-  $("armorNote").innerHTML = armorCount() ? `Броня: +${armorCount()} ❤️ в бою` : "Брони нет";
+  $("armorNote").innerHTML = (armorCount() ? `Броня: +${armorCount()} ❤️ в бою` : "Брони нет") + (swordPower() ? ` · меч +${swordPower()} ⚔️` : "");
   const sk = outfitOf(curOutfit()); $("skinName").innerHTML = `${sk.hz} ${sk.ru.split(" — ")[0]}`;
   // справа: крафт
   const wbOk = !!invFrom || nearWorkbench(), list = $("craftList"); list.innerHTML = "";
@@ -159,6 +162,7 @@ function armorExtra(g, parts, head) {
   if (e.body) { const m = mt("body"); bx(g, 8.8, 12.6, 4.8, 0, 18, 0, m); for (const a of parts.arms) bx(a, 4.6, 4, 4.6, 0, -1.5, 0, m); }
   if (e.legs) { const m = mt("legs"); bx(g, 8.8, 1.6, 4.8, 0, 12.4, 0, m); for (const l of parts.legs) bx(l, 4.6, 7, 4.6, 0, -3.5, 0, m); }
   if (e.feet) { const m = mt("feet"); for (const l of parts.legs) bx(l, 4.8, 3, 5, 0, -10.5, 0.2, m); }
+  if (e.hand) { const m = mt("hand"), a = parts.arms[1]; bx(a, 1, 1.6, 12, 0, -11, 8, m); bx(a, 3.6, 1, 1, 0, -11, 1.6, C("#5A4024")); bx(a, 1.2, 1.2, 2.4, 0, -11, 0, C("#7A5230")); }
 }
 function pvBuild() {
   if (!pv) return;

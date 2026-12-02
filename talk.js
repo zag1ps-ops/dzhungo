@@ -59,7 +59,7 @@ const PH_HELLO = PH("你好！", "Nǐ hǎo!", "Привет!"), PH_BYE = PH("再
 const PH_BYE_T = PH("再见，老师！", "Zàijiàn, lǎoshī!", "До свидания, учитель!"), PH_GLAD = PH("很高兴！", "Hěn gāoxìng!", "Очень рад!");
 const W_ = hz => ALL_WORDS.find(w => w.hz === hz);
 const ITEMS = ANIMAL_WORDS.filter(w => w.hz !== "小熊猫").map(w => Object.assign({ icon: { "猫": "🐱", "狗": "🐶", "羊": "🐑", "熊猫": "🐼", "熊": "🐻", "龙": "🐉" }[w.hz] }, w))
-  .concat(FOODS.map(f => Object.assign({}, f)));
+  .concat(FOODS.filter(f => f.key !== "bone").map(f => Object.assign({}, f)));
 const COUNTRIES = { cn: PH("中国人", "Zhōngguó rén", "китаец / китаянка"), ru: PH("俄罗斯人", "Éluósī rén", "россиянин / россиянка"), by: PH("白俄罗斯人", "Bái'éluósī rén", "белорус / белоруска") };
 const lessonNow = () => teacher ? MAX_LESSON : curLesson();
 const speakerTitle = (p, line) => `<b>${p.def.hz}</b> ${p.def.py}: «${line}»`;

@@ -122,13 +122,13 @@
 
   #chest .panel { width: 1060px; max-width: 98vw; max-height: 94vh; overflow-y: auto; padding: 12px 14px; }
   .invHead { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-  .invCols { display: grid; grid-template-columns: 190px 1fr 300px; gap: 14px; align-items: start; text-align: center; }
+  .invCols { display: grid; grid-template-columns: 220px 1fr 300px; gap: 14px; align-items: start; text-align: center; }
   .ih { color: #F2D06B; font-size: 15px; margin: 6px 0 4px; }
   #pvCanvas { width: 150px; height: 200px; background: radial-gradient(#4a4a5a, #26262e); border: 2px solid #555; }
   #skinRow { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 4px 0; font-size: 14px; }
   #skinRow .btn { font-size: 14px; padding: 2px 8px; }
-  #armorSlots { display: grid; grid-template-columns: repeat(4, 42px); justify-content: center; gap: 4px; }
-  #armorSlots .islot { width: 42px; height: 50px; }
+  #armorSlots { display: grid; grid-template-columns: repeat(5, 40px); justify-content: center; gap: 3px; }
+  #armorSlots .islot { width: 40px; height: 50px; }
   #chestGrid, #invBar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
   #invBar { grid-template-columns: repeat(9, 1fr); }
   .islot { position: relative; height: 58px; min-width: 0; background: #8B8B8B; border: 3px solid; border-color: #373737 #FFF #FFF #373737; color: #fff; padding: 2px 0 0; cursor: pointer; font-family: inherit; }
@@ -174,6 +174,8 @@
   .chip { font-size: 14px; padding: 3px 10px; } .chip.on { background: #5B8C2A; }
   .sw { width: 34px; height: 34px; padding: 0; border: 3px solid #555; } .sw.on { border-color: #fff; }
   @media (max-width: 760px) { #shopView { grid-column: auto; } .sgrid { grid-template-columns: repeat(3, 1fr); } }
+  #hurtFlash { position: fixed; inset: 0; background: rgba(200,30,20,0.35); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 7; }
+  #hurtFlash.on { opacity: 1; }
   #sleepFade { position: fixed; inset: 0; background: #05060f; opacity: 0; pointer-events: none; transition: opacity 0.9s; z-index: 40; }
   #sleepFade.on { opacity: 0.94; }
   @media (max-width: 760px) {
@@ -346,6 +348,7 @@
   </div>
 </div></div>
 <div id="sleepFade"></div>
+<div id="hurtFlash"></div>
 
 <div id="book" class="overlay"><div class="panel">
   <h1 style="font-size:28px">📖 Моя книга 书</h1>
@@ -357,16 +360,17 @@
 <div id="end" class="overlay"><div class="panel"><h1 id="endTitle"></h1><div id="endText" style="font-size:18px;margin-bottom:14px;line-height:1.5"></div><button class="btn red" id="endBtn">Играть дальше</button></div></div>
 
 <script src="lib/three.min.js"></script>
-<script src="config.js?v=0.6.2"></script>
-<script src="words.js?v=0.6.2"></script>
-<script src="models.js?v=0.6.2"></script>
-<script src="people.js?v=0.6.2"></script>
-<script src="names.js?v=0.6.2"></script>
-<script src="world.js?v=0.6.2"></script>
-<script src="game.js?v=0.6.2"></script>
-<script src="talk.js?v=0.6.2"></script>
-<script src="craft.js?v=0.6.2"></script>
-<script src="outfits.js?v=0.6.2"></script>
-<script src="account.js?v=0.6.2"></script>
+<script src="config.js?v=0.7.0"></script>
+<script src="words.js?v=0.7.0"></script>
+<script src="models.js?v=0.7.0"></script>
+<script src="people.js?v=0.7.0"></script>
+<script src="names.js?v=0.7.0"></script>
+<script src="world.js?v=0.7.0"></script>
+<script src="game.js?v=0.7.0"></script>
+<script src="talk.js?v=0.7.0"></script>
+<script src="craft.js?v=0.7.0"></script>
+<script src="outfits.js?v=0.7.0"></script>
+<script src="mobs.js?v=0.7.0"></script>
+<script src="account.js?v=0.7.0"></script>
 </body>
 </html>
