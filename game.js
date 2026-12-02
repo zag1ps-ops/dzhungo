@@ -119,7 +119,8 @@ const START_INV = { planks: 24, log: 10, stone: 12, dirt: 10, whitewall: 12, red
 const hotbar = ["planks", "log", "stone", "whitewall", "redcol", "tileDark", "lattice", "door", "lantern"].map(k => ID[k]);
 let sel = 0;
 const food = { fish: 1, meat: 1, bamboo: 0, honey: 0, apple: 2, baozi: 0, grass: 2 };
-let stats = { xp: 0, correct: 0, actions: 0, streak: 0, right: {}, wrong: {}, days: {}, tamed: 0, fish: 0, harvest: 0 };
+let stats = { xp: 0, correct: 0, actions: 0, streak: 0, right: {}, wrong: {}, days: {}, tamed: 0, fish: 0, harvest: 0,
+  stars: 0, met: {}, placed: {}, quests: 0, talks: 0, quest: null, sec: 0, today: { d: "", r: 0, w: 0, s: 0 } };   // вторая строка — этап 2
 const PLACEABLE = BLOCKS.filter(b => b && !["water", "bedrock", "doorOpen"].includes(b.key)).map(b => b.id);
 let playerName = "";
 let teacher = localStorage.getItem(TEACH_KEY) === "1";
@@ -383,7 +384,8 @@ function updateHud() {
   $("stats").innerHTML = `<b>${ZONES[curZone].ru} ${ZONES[curZone].hz}</b>` +
     (done ? `<br>Все уроки выучены ⭐` : `<br>Урок ${L}: ${"★".repeat(k)}${"☆".repeat(ws.length - k)} ${k}/${ws.length}`) +
     `<br>Питомцы: ${pets} / ${animals.length}` + (stats.streak > 1 ? `<br>Серия: ${stats.streak} 🔥` : "") +
-    (giant.active ? "<br><b style='color:#ff6b5a'>Великан идёт!</b>" : "") + (teacher ? "<br><span style='color:#9fd28a'>👩‍🏫 режим учителя</span>" : "");
+    `<br>⭐ ${stats.stars || 0}` + (giant.active ? "<br><b style='color:#ff6b5a'>Великан идёт!</b>" : "") + (teacher ? "<br><span style='color:#9fd28a'>👩‍🏫 режим учителя</span>" : "") +
+    (questLine() ? `<br><span class="qline">${questLine()}</span>` : "");
   $("food").innerHTML = FOODS.map(f => `<div class="fi${food[f.key] ? "" : " zero"}" title="${f.hz} ${f.py} — ${f.ru}"><span>${f.icon}</span> <b>${f.hz}</b> ${food[f.key] || 0}</div>`).join("");
 }
 let toastTimer = 0;
@@ -461,14 +463,14 @@ function openQuiz(q, onDone) {
   $("quiz").classList.add("show"); $("quiz").classList.toggle("boss", !!q.boss);
   $("qTitle").innerHTML = q.title;
   $("qPrompt").textContent = q.prompt || (q.speak ? "🔊" : "");
-  $("qPrompt").style.fontSize = q.small || (q.prompt && q.prompt.startsWith("🍎")) ? "32px" : "";
+  $("qPrompt").style.fontSize = q.big ? "76px" : q.small || (q.prompt && q.prompt.startsWith("🍎")) ? "32px" : "";
   $("qPromptPy").textContent = ""; $("qFeedback").textContent = ""; $("qNext").style.display = "none";
   $("qSound").style.display = q.speak || q.sound ? "" : "none";
-  $("qHint").style.display = q.noHint ? "none" : "";
+  $("qHint").style.display = q.noHint || q.kind === "choice" ? "none" : "";
   const box = $("qOpts"); box.innerHTML = "";
   q.opts.forEach((o, i) => {
     const b = document.createElement("button"); b.className = "btn opt";
-    b.innerHTML = `${o.text}<small></small>`; b.onclick = () => answer(o, b); box.appendChild(b); o.el = b;
+    b.innerHTML = o.sub ? `${o.text}<small>${o.py || ""} — ${o.sub}</small>` : `${o.text}<small></small>`; b.onclick = () => answer(o, b); box.appendChild(b); o.el = b;
   });
   if (q.speak) setTimeout(() => { if (!say(q.speak)) $("qPromptPy").textContent = "(нет китайского голоса) " + (q.word.py || ""); }, 250);
 }
@@ -478,9 +480,14 @@ function showHint() {
   if (quiz.q.promptPy) $("qPromptPy").textContent = quiz.q.promptPy;
   quiz.q.opts.forEach(o => { if (o.py) o.el.querySelector("small").textContent = o.py; });
 }
-function today() { return new Date().toISOString().slice(0, 10); }
+function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function bumpToday(ok, sec) {        // счётчик «сегодня» — для журнала учителя
+  const d = today(); if (!stats.today || stats.today.d !== d) stats.today = { d, r: 0, w: 0, s: 0 };
+  if (sec) stats.today.s += sec; else if (ok) stats.today.r++; else stats.today.w++;
+}
 function answer(o, el) {
   if (!quiz || quiz.done) return;
+  if (quiz.q.kind === "choice") { const f = quiz.onDone; $("quiz").classList.remove("show"); quiz = null; f(o.val); if (!overlayOpen()) lock(); return; }
   quiz.done = true;
   const q = quiz.q, w = q.word;
   q.opts.forEach(x => { if (x.py) x.el.querySelector("small").textContent = x.py; if (x.ok) x.el.classList.add("good"); });
@@ -488,11 +495,11 @@ function answer(o, el) {
     sndGood();
     stats.right[w.hz] = (stats.right[w.hz] || 0) + 1;
     const d = stats.days[w.hz] = stats.days[w.hz] || []; if (!d.includes(today())) { d.push(today()); if (d.length > 10) d.shift(); }
-    stats.correct++; stats.xp++; stats.streak++;
+    stats.correct++; stats.xp++; stats.streak++; bumpToday(true);
     $("qFeedback").innerHTML = `<span style="color:#8fe05a">Верно! 对了！</span> ${w.hz} — ${w.py} — ${w.ru}`;
   } else {
     sndBad(); el.classList.add("bad");
-    stats.wrong[w.hz] = (stats.wrong[w.hz] || 0) + 1; stats.streak = 0;
+    stats.wrong[w.hz] = (stats.wrong[w.hz] || 0) + 1; stats.streak = 0; bumpToday(false);
     $("qFeedback").innerHTML = `<span style="color:#ff8a7a">Почти!</span> Правильно: ${w.hz} — ${w.py} — ${w.ru}`;
   }
   if (q.kind !== "number" && q.kind !== "feed" && w.hz) say(w.hz);
@@ -652,7 +659,7 @@ function voxelHit() {
 }
 function entityHit() {
   aimRay();
-  const objs = animals.map(a => a.g).concat(decorObjs); if (giant.g.visible) objs.push(giant.g);
+  const objs = animals.map(a => a.g).concat(decorObjs, people.map(p => p.g)); if (giant.g.visible) objs.push(giant.g);
   const hits = ray.intersectObjects(objs, true).filter(h => !h.object.isSprite);
   if (!hits.length || hits[0].distance > REACH + 4) return null;
   let o = hits[0].object; while (o && !o.userData.word) o = o.parent;
@@ -684,8 +691,9 @@ function updateLook() {
   if (tg && tg.block) outline.position.set(tg.block.x + 0.5, tg.block.y + 0.5, tg.block.z + 0.5);
   let w = null, act = "";
   if (tg && tg.entity) {
-    w = tg.entity.userData.word; const a = tg.entity.userData.ref;
-    if (a) act = a.tamed ? (a.sit ? "сидит · клик — 来 «ко мне»" : "твой питомец ❤️ · клик — 坐 «сиди»") : `клик — покормить: любит ${LIKES[a.word.hz].map(k => FOOD[k].icon + FOOD[k].hz).join(" ")}`;
+    w = tg.entity.userData.word; const a = tg.entity.userData.ref, pp = tg.entity.userData.person;
+    if (pp) act = personHint(pp);
+    else if (a) act = a.tamed ? (a.sit ? "сидит · клик — 来 «ко мне»" : "твой питомец ❤️ · клик — 坐 «сиди»") : `клик — покормить: любит ${LIKES[a.word.hz].map(k => FOOD[k].icon + FOOD[k].hz).join(" ")}`;
   } else if (tg && tg.block) {
     const h = tg.block, b = get(h.x, h.y, h.z);
     w = b === ID.sign ? (signs[keyOf(h.x, h.y, h.z)] || BLOCKS[b]) : BLOCKS[b];
@@ -735,7 +743,8 @@ function placeAt(cell) {
   if (inv[b] <= 0) { toast(`Нет блоков «${BLOCKS[b].hz} ${BLOCKS[b].ru}». Ломай блоки и отвечай на задания! 🎒 — все блоки`); return; }
   set(x, y, z, b);
   if (SOLID[b] && collides(player.pos)) { set(x, y, z, cur); return; }
-  markDirty(x, z); inv[b]--; rebuild(); beep(300, 0.05, "triangle", 0.08); updateHud();
+  markDirty(x, z); inv[b]--; rebuild(); beep(300, 0.05, "triangle", 0.08);
+  stats.placed = stats.placed || {}; stats.placed[BLOCKS[b].key] = (stats.placed[BLOCKS[b].key] || 0) + 1; updateHud();
   if (b === ID.sign) { chooseSignWord(x, y, z); return; }
   countAction(b);
 }
@@ -758,6 +767,7 @@ function toggleDoor(h, b) {
   if (b === ID.door) { say("门"); toast("门 mén — дверь открыта"); }
 }
 function useEntity(o) {
+  if (o.userData.person) return talkTo(o.userData.person);
   const a = o.userData.ref;
   if (!a) { const w = o.userData.word; if (w) { say(w.hz); toast(`${w.hz} ${w.py} — ${w.ru}`); } return; }
   if (a.tamed) petClick(a); else feedAnimal(a);
@@ -842,16 +852,18 @@ function toB64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 8192)
 function fromB64(str) { const s = atob(str), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
 function rleDecode(bytes, out) { let o = 0; for (let i = 0; i + 1 < bytes.length; i += 2) { out.fill(bytes[i], o, o + bytes[i + 1]); o += bytes[i + 1]; } return o; }
 let started = false;
-function saveGame() {
-  if (!started) return;
+function saveData() {
   const p = player.pos;
-  const data = { v: 1, w: toB64(rleEncode(world)), inv: [...inv], hotbar: [...hotbar], food, stats, playerName,
+  return { v: 1, owner: profileOwner(), w: toB64(rleEncode(world)), inv: [...inv], hotbar: [...hotbar], food, stats, playerName,
     pl: [p.x, p.y, p.z, player.yaw, player.pitch], an: animals.map(a => [a.tamed ? 1 : 0, a.sit ? 1 : 0, +a.g.position.x.toFixed(2), +a.g.position.z.toFixed(2)]),
     signs, farms, t: Date.now() };
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { console.warn("Не удалось сохранить", e); }
 }
-function loadGame() {
-  let d; try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch (e) { return false; }
+function saveGame() {
+  if (!started) return;
+  try { localStorage.setItem(curSaveKey(), JSON.stringify(saveData())); } catch (e) { console.warn("Не удалось сохранить", e); }
+}
+function loadGame(key) {
+  let d; try { d = JSON.parse(localStorage.getItem(key || curSaveKey()) || "null"); } catch (e) { return false; }
   if (!d || d.v !== 1) return false;
   if (rleDecode(fromB64(d.w), world) !== world.length) return false;
   d.inv.forEach((n, i) => { if (i < inv.length) inv[i] = n; });
@@ -880,12 +892,12 @@ setInterval(saveGame, 20000);
 const TOUCH = matchMedia("(pointer: coarse)").matches || ("ontouchstart" in window && navigator.maxTouchPoints > 0);
 const cv = renderer.domElement;
 let mode = "simple", locked = false, drag = null, tool = "break";
-const OVERLAYS = ["start", "pause", "end", "pick", "chest", "quiz"];
+const OVERLAYS = ["start", "pause", "end", "pick", "chest", "quiz", "book"];
 const overlayOpen = () => OVERLAYS.some(id => $(id).classList.contains("show"));
 function active() { return started && !overlayOpen() && (mode === "simple" || locked); }
 function lock() { if (mode === "mc" && cv.requestPointerLock && !overlayOpen()) cv.requestPointerLock(); }
 function releaseMouse() { if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; joyReset(); }
-function setPause(on) { $("pause").classList.toggle("show", on); if (on) { releaseMouse(); saveGame(); } }
+function setPause(on) { $("pause").classList.toggle("show", on); if (on) { releaseMouse(); saveGame(); cloudSync(); } }
 document.addEventListener("pointerlockchange", () => {
   locked = document.pointerLockElement === cv;
   if (mode === "mc" && !locked && started && !overlayOpen()) setPause(true);
@@ -897,7 +909,7 @@ function setTool(t) {
 }
 $("toolBtn").onclick = () => setTool(tool === "build" ? "break" : "build");
 function startGame() {
-  playerName = $("nameIn").value.trim().slice(0, 20);
+  playerName = (profile && profile.name) || playerName;
   mode = !TOUCH && $("mcChk").checked ? "mc" : "simple";
   document.body.classList.toggle("simple", mode === "simple");
   document.body.classList.toggle("touch", TOUCH);
@@ -911,11 +923,11 @@ $("playBtn").onclick = startGame;
 let newArmed = false;
 $("newBtn").onclick = () => {
   if (!newArmed) { newArmed = true; $("newBtn").textContent = "Точно? Старый мир удалится — нажми ещё раз"; setTimeout(() => { newArmed = false; $("newBtn").textContent = "Новый мир"; }, 5000); return; }
-  playerName = $("nameIn").value.trim(); saveSettings();
-  localStorage.removeItem(SAVE_KEY); sessionStorage.setItem("dzhungo_autostart", "1"); location.reload();
+  saveSettings();
+  localStorage.removeItem(curSaveKey()); sessionStorage.setItem("dzhungo_autostart", "1"); location.reload();
 };
 $("resumeBtn").onclick = () => { setPause(false); lock(); };
-$("menuBtn").onclick = () => { setPause(false); $("playBtn").textContent = "Продолжить ▶"; $("start").classList.add("show"); };
+$("menuBtn").onclick = () => { setPause(false); saveGame(); cloudSync(); $("playBtn").textContent = "Продолжить ▶"; showStartStep("ready"); $("start").classList.add("show"); };
 $("endBtn").onclick = () => { $("end").classList.remove("show"); lock(); };
 $("musicBtn").onclick = () => setMusic(!music.on);
 $("pauseBtn").onclick = () => started && setPause(!$("pause").classList.contains("show"));
@@ -967,11 +979,13 @@ document.addEventListener("keydown", e => {
   if (e.code === "Escape") {
     if (pick) { closePick(); return; }
     if ($("chest").classList.contains("show")) { closeChest(); return; }
+    if ($("book").classList.contains("show")) { closeBook(); return; }
     if (mode === "simple" && started && !$("start").classList.contains("show") && !$("end").classList.contains("show")) setPause(!$("pause").classList.contains("show"));
     return;
   }
   if (e.code === "KeyE" && started && !quiz && !pick && !$("start").classList.contains("show")) { $("chest").classList.contains("show") ? closeChest() : active() && openChest(); return; }
   if (e.code === "KeyM" && started) { setMusic(!music.on); return; }
+  if (e.code === "KeyK" && started && !pick && !$("start").classList.contains("show")) { $("book").classList.contains("show") ? closeBook() : active() && openBook(); return; }
   if (MOVE_KEYS.includes(e.code)) e.preventDefault();
   if (!active()) return;
   keys[e.code] = true;
@@ -1008,15 +1022,14 @@ function boot() {
   music.on = st.music !== false;
   const hadSave = loadGame();
   if (!hadSave) newWorld();
-  playerName = playerName || st.name || "";
-  $("nameIn").value = playerName;
+  playerName = (profile && profile.name) || playerName || st.name || "";
   $("playBtn").textContent = hadSave ? "Продолжить ▶" : "Играть ▶";
   $("newBtn").style.display = hadSave ? "" : "none";
   if (TOUCH) $("mcRow").style.display = "none";
   document.body.classList.toggle("touch", TOUCH);   // подсказки для телефона видны уже на стартовом экране
-  rebuild(true); rebuildSigns(); buildDecor(); updateCrops();
+  rebuild(true); rebuildSigns(); buildDecor(); updateCrops(); spawnPeople();
   lastLearned = learnedCount(); openGates();
-  setTool("break"); updateHud(); updateTeacherUI(); syncCamera();
+  setTool("break"); updateHud(); updateTeacherUI(); syncCamera(); setupStart(hadSave);
   $("musicBtn").textContent = music.on ? "🎵" : "🔇";
   if (sessionStorage.getItem("dzhungo_autostart")) { sessionStorage.removeItem("dzhungo_autostart"); startGame(); }
   loop();
@@ -1027,7 +1040,8 @@ function loop() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   if (active()) updatePlayer(dt);
   syncCamera();
-  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t);
+  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t);
+  if (active()) { stats.sec = (stats.sec || 0) + dt; bumpToday(true, dt); }
   if ((cropT += dt) > 0.5) { cropT = 0; updateCrops(); }
   clouds.position.x = (t * 0.4) % 40;
   updateLook();
@@ -1039,4 +1053,4 @@ addEventListener("pointerdown", () => { if (actx && actx.state === "suspended") 
 
 // Для проверки из консоли
 window.G = { get quiz() { return quiz; }, keys, joy, player, inv, food, get stats() { return stats; }, animals, giant, openQuiz, makeQuestion, summonGiant,
-  primary, secondary, get, setB, rebuild, target, startFight, signs, farms, learnedCount, curLesson, unlocked, setTeacher, saveGame, zoneAt, feedAnimal, hotbar, world };
+  primary, secondary, get, setB, rebuild, target, startFight, signs, farms, learnedCount, curLesson, unlocked, setTeacher, saveGame, zoneAt, feedAnimal, hotbar, world, saveData };

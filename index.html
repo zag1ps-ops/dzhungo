@@ -123,6 +123,41 @@
   .cslot .n { position: absolute; right: 4px; top: 2px; font-weight: bold; }
   .cslot.zero { opacity: 0.4; }
   #chestNote { color: #9fd28a; min-height: 20px; }
+
+  /* этап 2: поручение, книга, вход */
+  .qline { display: inline-block; font-size: 15px; background: rgba(0,0,0,0.45); padding: 2px 8px; margin-top: 3px; }
+  .qline small { color: #F2D06B; }
+  body.touch .qline { font-size: 12px; }
+  #qOpts .opt:only-child { grid-column: span 2; }
+  #book .panel { width: 820px; max-width: 96vw; max-height: 90vh; overflow-y: auto; }
+  #bookTabs { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }
+  #bookTabs .btn { font-size: 16px; padding: 4px 12px; }
+  #bookTabs .btn.on { background: #3B8C2A; }
+  #bookBody h3 { margin: 12px 0 6px; color: #ffe066; font-size: 18px; }
+  #bookBody h3 small { color: #aaa; font-size: 13px; font-weight: normal; }
+  .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+  .wcard { background: #3a3a3a; border: 2px solid #555; color: #fff; padding: 6px 4px; text-align: center; font-family: inherit; cursor: pointer; }
+  .wcard b { display: block; font-size: 24px; font-weight: normal; }
+  .wcard small { display: block; color: #F2D06B; font-size: 13px; }
+  .wcard i { display: block; color: #c9c3d6; font-size: 12px; font-style: normal; min-height: 14px; }
+  .wcard span { color: #ffd84a; font-size: 15px; letter-spacing: 1px; }
+  .wcard.s0 { opacity: 0.6; } .wcard.s2 { border-color: #7BC144; } .wcard.s3 { border-color: #F2C230; background: #4a4226; }
+  .prog { text-align: left; font-size: 18px; line-height: 1.9; }
+  .prog b { color: #ffe066; }
+  #picGrid { display: grid; grid-template-columns: repeat(3, 74px); gap: 6px; justify-content: center; margin: 6px 0; }
+  .pic { font-size: 30px; padding: 4px; line-height: 1.1; }
+  .pic small { display: block; font-size: 12px; color: #F2D06B; }
+  #picSel { font-size: 30px; min-height: 40px; letter-spacing: 6px; }
+  #picSel .ph { display: inline-block; width: 40px; height: 36px; border-bottom: 3px solid #888; vertical-align: bottom; }
+  .msg { min-height: 20px; font-size: 15px; margin: 6px 0; color: #9fd28a; }
+  .msg.err { color: #ff8a7a; }
+  .choice { font-size: 20px; padding: 6px 14px; margin: 3px; }
+  .choice.on { background: #3B8C2A; }
+  .choice small { display: block; font-size: 13px; color: #F2D06B; }
+  #hello { font-size: 20px; margin: 6px 0; }
+  #hello b { color: #ffe066; }
+  .link { color: #9fd28a; cursor: pointer; font-size: 14px; text-decoration: underline; }
+  #cloudNote { font-size: 13px; color: #9fd28a; }
 </style>
 </head>
 <body class="simple">
@@ -131,6 +166,7 @@
 <div id="stats"></div>
 <div id="modeHint"></div>
 <div id="topBtns">
+  <button class="btn" id="bookBtn" title="Книга слов и знакомых (K)">📖</button>
   <button class="btn" id="chestBtn" title="Сундук: все блоки (E)">🎒</button>
   <button class="btn" id="musicBtn" title="Музыка (M)">🎵</button>
   <button class="btn" id="pauseBtn" title="Пауза (Esc)">⏸</button>
@@ -148,16 +184,54 @@
 <div id="start" class="overlay show"><div class="panel">
   <h1>Джунго <span class="zh">中国</span></h1>
   <div class="sub">Zhōngguó — Китай из блоков. Строй, корми животных, учи китайские слова.<br>Выучишь урок — откроется новая часть мира!</div>
-  <div class="row">Как тебя зовут? <input type="text" id="nameIn" maxlength="20" placeholder="твоё имя" autocomplete="off"></div>
-  <div class="keys pc">
-    <b>Стрелки ↑↓</b> — идти · <b>←→</b> — поворот<br><b>Потяни мышкой</b> — осмотреться<br><b>Пробел</b> — прыжок · <b>1–9</b> — блок<br><b>Наведи мышку</b> — иероглиф и перевод<br>
-    <b>Клик</b> — сломать · <b>B</b> или кнопка — строить<br><b>Клик по животному</b> — покормить<br><b>Клик по воде</b> — рыбалка 🎣<br><b>E</b> — сундук · <b>M</b> — музыка · <b>Esc</b> — пауза
+
+  <div id="stepWho" class="step">
+    <div class="row" style="font-size:20px">Кто играет?</div>
+    <button class="btn red" id="asStudent" style="font-size:22px">🎒 Я ученик</button>
+    <button class="btn" id="asGuest" style="font-size:22px">🙂 Я гость</button>
+    <div class="small" style="margin-top:8px">Ученик входит с кодом класса — прогресс увидит учитель и он не потеряется.<br>Гость играет только на этом устройстве, ничего никуда не отправляется.</div>
   </div>
-  <div class="keys phone">
-    <b>Джойстик слева</b> — идти · <b>⤒</b> — прыжок<br><b>Веди пальцем</b> по экрану — осмотреться<br><b>Коснись</b> блока — сломать (или поставить, если включено «Строю»)<br><b>Коснись животного</b> — покормить · <b>воды</b> — рыбалка · <b>🎒</b> — все блоки
+
+  <div id="stepLogin" class="step" style="display:none">
+    <div class="row">Код класса <input type="text" id="clsIn" maxlength="30" placeholder="код от учителя" autocomplete="off"></div>
+    <div class="row">Имя <input type="text" id="nameIn" maxlength="20" placeholder="только имя" autocomplete="off"></div>
+    <div class="small">Пароль — нажми 3 картинки по порядку. Первый раз? Придумай и запомни!</div>
+    <div id="picGrid"></div>
+    <div id="picSel"></div>
+    <div id="loginMsg" class="msg"></div>
+    <button class="btn red" id="loginBtn" style="font-size:22px">Войти ▶</button>
+    <button class="btn" id="loginBack">Назад</button>
   </div>
-  <button class="btn red" id="playBtn" style="font-size:24px">Играть ▶</button>
-  <button class="btn" id="newBtn" style="font-size:15px">Новый мир</button>
+
+  <div id="stepAdopt" class="step" style="display:none">
+    <div class="row" style="font-size:19px">На этом устройстве уже есть игра: <span id="adoptInfo"></span>.<br>Это твоя игра?</div>
+    <button class="btn red" id="adoptYes">Да, моя — продолжить её</button>
+    <button class="btn" id="adoptNo">Нет — начать свою</button>
+  </div>
+
+  <div id="stepSetup" class="step" style="display:none">
+    <div class="row" id="guestNameRow">Как тебя зовут? <input type="text" id="guestName" maxlength="20" placeholder="твоё имя" autocomplete="off"></div>
+    <div class="row">Откуда ты? 你是哪国人？<br><span id="countryBtns"></span></div>
+    <div class="row">Твоё китайское имя:<br><span id="cnOpts"></span><br><input type="text" id="cnIn" maxlength="8" placeholder="или напиши своё" autocomplete="off" style="width:170px"></div>
+    <div id="setupMsg" class="msg"></div>
+    <button class="btn red" id="setupOk" style="font-size:22px">Готово ▶</button>
+  </div>
+
+  <div id="stepReady" class="step" style="display:none">
+    <div id="hello"></div>
+    <div id="cloudNote"></div>
+    <div class="keys pc">
+      <b>Стрелки ↑↓</b> — идти · <b>←→</b> — поворот<br><b>Потяни мышкой</b> — осмотреться<br><b>Пробел</b> — прыжок · <b>1–9</b> — блок<br><b>Наведи мышку</b> — иероглиф и перевод<br>
+      <b>Клик</b> — сломать · <b>B</b> или кнопка — строить<br><b>Клик по жителю</b> — поговорить 💬<br><b>Клик по животному</b> — покормить · <b>по воде</b> — рыбалка<br><b>E</b> — сундук · <b>K</b> — книга · <b>M</b> — музыка · <b>Esc</b> — пауза
+    </div>
+    <div class="keys phone">
+      <b>Джойстик слева</b> — идти · <b>⤒</b> — прыжок<br><b>Веди пальцем</b> по экрану — осмотреться<br><b>Коснись</b> блока — сломать (или поставить, если включено «Строю»)<br><b>Коснись жителя</b> — поговорить · <b>животного</b> — покормить · <b>воды</b> — рыбалка · <b>📖</b> — книга · <b>🎒</b> — блоки
+    </div>
+    <button class="btn red" id="playBtn" style="font-size:24px">Играть ▶</button>
+    <button class="btn" id="newBtn" style="font-size:15px">Новый мир</button>
+    <div class="row"><span class="link" id="logoutLink">Это не я / выйти</span></div>
+  </div>
+
   <div class="row small" id="mcRow"><label><input type="checkbox" id="mcChk"> Управление как в Майнкрафте (WASD, мышь захвачена, Esc — освободить)</label></div>
   <div class="row small">
     <span id="teacherLink">👩‍🏫 Я учитель</span>
@@ -166,7 +240,7 @@
   </div>
 </div></div>
 
-<div id="pause" class="overlay"><div class="panel"><h1>Пауза</h1><div class="small" style="margin-bottom:12px">Прогресс сохраняется сам на этом устройстве ✓</div><button class="btn red" id="resumeBtn">Продолжить</button> <button class="btn" id="menuBtn">Главное меню</button></div></div>
+<div id="pause" class="overlay"><div class="panel"><h1>Пауза</h1><div class="small" style="margin-bottom:12px" id="pauseNote">Прогресс сохраняется сам на этом устройстве ✓</div><button class="btn red" id="resumeBtn">Продолжить</button> <button class="btn" id="menuBtn">Главное меню</button></div></div>
 
 <div id="quiz" class="overlay"><div class="panel">
   <div id="qTitle"></div>
@@ -185,12 +259,24 @@
 
 <div id="chest" class="overlay"><div class="panel"><h1 style="font-size:28px">🎒 Сундук — все блоки</h1><div id="chestNote"></div><div id="chestGrid"></div><button class="btn red" id="chestClose">Закрыть</button></div></div>
 
+<div id="book" class="overlay"><div class="panel">
+  <h1 style="font-size:28px">📖 Моя книга 书</h1>
+  <div id="bookTabs"><button class="btn" data-tab="words">Слова 词</button><button class="btn" data-tab="people">Знакомые 认识的人</button><button class="btn" data-tab="me">Мои успехи ⭐</button></div>
+  <div id="bookBody"></div>
+  <button class="btn red" id="bookClose" style="margin-top:10px">Закрыть</button>
+</div></div>
+
 <div id="end" class="overlay"><div class="panel"><h1 id="endTitle"></h1><div id="endText" style="font-size:18px;margin-bottom:14px;line-height:1.5"></div><button class="btn red" id="endBtn">Играть дальше</button></div></div>
 
 <script src="lib/three.min.js"></script>
-<script src="words.js?v=0.2.2"></script>
-<script src="models.js?v=0.2.2"></script>
-<script src="world.js?v=0.2.2"></script>
-<script src="game.js?v=0.2.2"></script>
+<script src="config.js?v=0.4.0"></script>
+<script src="words.js?v=0.4.0"></script>
+<script src="models.js?v=0.4.0"></script>
+<script src="people.js?v=0.4.0"></script>
+<script src="names.js?v=0.4.0"></script>
+<script src="world.js?v=0.4.0"></script>
+<script src="game.js?v=0.4.0"></script>
+<script src="talk.js?v=0.4.0"></script>
+<script src="account.js?v=0.4.0"></script>
 </body>
 </html>
