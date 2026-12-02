@@ -66,7 +66,9 @@
   #joy { position: absolute; left: 22px; bottom: 96px; width: 132px; height: 132px; border-radius: 50%; background: rgba(255,255,255,0.15); border: 3px solid rgba(255,255,255,0.45); z-index: 5; touch-action: none; }
   #joyKnob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,0.6); transform: translate(-50%,-50%); pointer-events: none; }
   #jumpBtn { position: absolute; right: 24px; bottom: 110px; width: 78px; height: 78px; border-radius: 50%; font-size: 30px; padding: 0; z-index: 5; touch-action: none; }
-  body.touch #toolBtn { left: auto; right: 14px; bottom: 202px; font-size: 18px; }
+  body.touch #toolBtn { display: none !important; }        /* телефон: касание — поставить, держать — сломать */
+  #holdRing { position: fixed; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; pointer-events: none; z-index: 6; display: none;
+    background: conic-gradient(rgba(255,255,255,0.9) var(--p, 0%), rgba(0,0,0,0.25) 0); -webkit-mask: radial-gradient(circle, transparent 19px, #000 20px); mask: radial-gradient(circle, transparent 19px, #000 20px); }
   body.touch #modeHint { display: none; }
   body.touch .slot { width: min(40px, calc((100vw - 76px) / 10)); height: min(40px, calc((100vw - 76px) / 10)); margin: 1px; }
   body.touch .slot.sel { margin: 0; }
@@ -246,6 +248,7 @@
 </div>
 <div id="food"></div>
 <button class="btn" id="toolBtn"></button>
+<div id="holdRing"></div>
 <div id="toast"></div>
 <div id="bossbar">Каменный великан 石头巨人<div class="b"><div class="f"></div></div><div id="hearts"></div></div>
 <div id="hud"><div id="xp"><div id="xpfill"></div><div id="lvl">1</div></div><div id="barRow"><div id="bar"></div><button id="moreBtn" title="Инвентарь, броня, крафт (E)">⋯</button></div></div>
@@ -308,7 +311,7 @@
       <b>Клик</b> — сломать · <b>B</b> или кнопка — строить<br><b>Клик по жителю</b> — поговорить 💬<br><b>Клик по животному</b> — покормить · <b>по воде</b> — рыбалка<br><b>E</b> — сундук · <b>K</b> — книга · <b>M</b> — музыка · <b>Esc</b> — пауза
     </div>
     <div class="keys phone">
-      <b>Джойстик слева</b> — идти · <b>⤒</b> — прыжок<br><b>Веди пальцем</b> по экрану — осмотреться<br><b>Коснись</b> блока — сломать (или поставить, если включено «Строю»)<br><b>Коснись жителя</b> — поговорить · <b>животного</b> — покормить · <b>воды</b> — рыбалка · <b>📖</b> — книга · <b>🎒</b> — блоки
+      <b>Джойстик слева</b> — идти · <b>⤒</b> — прыжок<br><b>Веди пальцем</b> по экрану — осмотреться<br><b>Коснись</b> — поставить блок · <b>держи палец</b> на блоке — сломать<br><b>Коснись жителя</b> — поговорить · <b>животного</b> — покормить · <b>воды</b> — рыбалка · <b>📖</b> — книга · <b>🎒</b> — блоки
     </div>
     <button class="btn red" id="playBtn" style="font-size:24px">Играть ▶</button>
     <button class="btn" id="newBtn" style="font-size:15px">Новый мир</button>
@@ -370,19 +373,19 @@
 <div id="end" class="overlay"><div class="panel"><h1 id="endTitle"></h1><div id="endText" style="font-size:18px;margin-bottom:14px;line-height:1.5"></div><button class="btn red" id="endBtn">Играть дальше</button></div></div>
 
 <script src="lib/three.min.js"></script>
-<script src="config.js?v=0.9.1"></script>
-<script src="words.js?v=0.9.1"></script>
-<script src="models.js?v=0.9.1"></script>
-<script src="people.js?v=0.9.1"></script>
-<script src="names.js?v=0.9.1"></script>
-<script src="world.js?v=0.9.1"></script>
-<script src="game.js?v=0.9.1"></script>
-<script src="talk.js?v=0.9.1"></script>
-<script src="craft.js?v=0.9.1"></script>
-<script src="outfits.js?v=0.9.1"></script>
-<script src="mobs.js?v=0.9.1"></script>
-<script src="breed.js?v=0.9.1"></script>
-<script src="places.js?v=0.9.1"></script>
-<script src="account.js?v=0.9.1"></script>
+<script src="config.js?v=0.9.2"></script>
+<script src="words.js?v=0.9.2"></script>
+<script src="models.js?v=0.9.2"></script>
+<script src="people.js?v=0.9.2"></script>
+<script src="names.js?v=0.9.2"></script>
+<script src="world.js?v=0.9.2"></script>
+<script src="game.js?v=0.9.2"></script>
+<script src="talk.js?v=0.9.2"></script>
+<script src="craft.js?v=0.9.2"></script>
+<script src="outfits.js?v=0.9.2"></script>
+<script src="mobs.js?v=0.9.2"></script>
+<script src="breed.js?v=0.9.2"></script>
+<script src="places.js?v=0.9.2"></script>
+<script src="account.js?v=0.9.2"></script>
 </body>
 </html>

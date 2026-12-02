@@ -986,7 +986,7 @@ cv.addEventListener("pointerdown", e => {
   }
   if (!active() || drag) return;
   if (e.pointerType !== "mouse") touchLookUntil = performance.now() + 2500;
-  drag = { id: e.pointerId, btn: e.button, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, ctrl: e.ctrlKey };
+  drag = { id: e.pointerId, btn: e.button, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, ctrl: e.ctrlKey, touch: e.pointerType !== "mouse", t0: performance.now(), fired: false };
   mouseX = e.clientX; mouseY = e.clientY;
   pointer.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
 });
@@ -1006,11 +1006,42 @@ addEventListener("pointermove", e => {
 addEventListener("pointerup", e => {
   if (mode !== "simple" || !drag || drag.id !== e.pointerId) return;
   const d = drag; drag = null;
-  if (d.moved || !active()) return;
+  holdRing(null);
+  if (d.moved || d.fired || !active()) return;
   pointer.set(d.x / innerWidth * 2 - 1, -d.y / innerHeight * 2 + 1);
+  if (d.touch) return tapAction();
   if (d.btn === 2 || d.ctrl || e.ctrlKey || tool === "build") secondary(); else if (d.btn === 0) primary();
 });
-addEventListener("pointercancel", e => { if (drag && drag.id === e.pointerId) drag = null; });
+addEventListener("pointercancel", e => { if (drag && drag.id === e.pointerId) { drag = null; holdRing(null); } });
+// Телефон — как в Майнкрафте: короткое касание — поставить блок / открыть / поговорить / покормить; держать палец — сломать
+const HOLD_MS = 450;
+function tapAction() {
+  const tg = target(); if (!tg) { toast("Слишком далеко — подойди ближе"); return; }
+  if (tg.entity) return useEntity(tg.entity);
+  const h = tg.block, b = get(h.x, h.y, h.z);
+  if (b === ID.water) return startFishing(h);
+  if (b === ID.farm) return farmClick(h);
+  secondary();
+}
+function holdAction() {
+  const tg = target(); if (!tg) return;
+  if (tg.entity) return useEntity(tg.entity);
+  breakAt(tg.block, get(tg.block.x, tg.block.y, tg.block.z));
+}
+function holdRing(p, x, y) {
+  const r = $("holdRing");
+  if (p === null) { r.style.display = "none"; return; }
+  r.style.display = "block"; r.style.left = x + "px"; r.style.top = y + "px"; r.style.setProperty("--p", Math.round(p * 100) + "%");
+}
+function updateHold() {                 // держит палец на месте → блок ломается (и следующие, пока держит)
+  const d = drag;
+  if (!d || !d.touch || d.moved || !active()) { if (!d || d.moved) holdRing(null); return; }
+  const k = (performance.now() - d.t0) / HOLD_MS;
+  if (k > 0.25) holdRing(Math.min(1, k), d.x, d.y);
+  if (k < 1) return;
+  pointer.set(d.x / innerWidth * 2 - 1, -d.y / innerHeight * 2 + 1);
+  d.fired = true; d.t0 = performance.now(); holdAction();
+}
 document.addEventListener("contextmenu", e => e.preventDefault());
 document.addEventListener("wheel", e => { if (!active()) return; sel = (sel + (e.deltaY > 0 ? 1 : -1) + 9) % 9; updateHud(); });
 const MOVE_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ControlLeft", "ControlRight"];
@@ -1086,7 +1117,7 @@ function loop() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   if (active()) updatePlayer(dt);
   syncCamera();
-  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t); updatePlayerModel(dt); updateSkels(dt, t); updateBreed(dt); updateParkour();
+  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t); updatePlayerModel(dt); updateSkels(dt, t); updateBreed(dt); updateParkour(); updateHold();
   if (active()) { stats.sec = (stats.sec || 0) + dt; bumpToday(true, dt); }
   if ((cropT += dt) > 0.5) { cropT = 0; updateCrops(); }
   clouds.position.x = (t * 0.4) % 40;
