@@ -386,10 +386,10 @@ function updateHud() {
   const lvl = Math.floor(stats.xp / 5) + 1;
   $("lvl").textContent = lvl; $("xpfill").style.width = (stats.xp % 5) / 5 * 100 + "%";
   const L = curLesson(), ws = lessonWords(L), k = ws.filter(known).length, done = learnedCount() >= MAX_LESSON;
-  const pets = animals.filter(a => a.tamed).length;
+  const pets = animals.filter(a => a.tamed && !a.born).length, kids = bornCount();
   $("stats").innerHTML = `<b>${ZONES[curZone].ru} ${ZONES[curZone].hz}</b>` +
     (done ? `<br>Все уроки выучены ⭐` : `<br>Урок ${L}: ${"★".repeat(k)}${"☆".repeat(ws.length - k)} ${k}/${ws.length}`) +
-    `<br>Питомцы: ${pets} / ${animals.length}` + (stats.streak > 1 ? `<br>Серия: ${stats.streak} 🔥` : "") +
+    `<br>Питомцы: ${pets} / ${SPAWNS.length}` + (kids ? ` · 🍼 ${kids}` : "") + (stats.streak > 1 ? `<br>Серия: ${stats.streak} 🔥` : "") +
     `<br>⭐ ${starBal()}` + (giant.active ? "<br><b style='color:#ff6b5a'>Великан идёт!</b>" : "") + (teacher ? "<br><span style='color:#9fd28a'>👩‍🏫 режим учителя</span>" : "") + (secretOn() ? "<br><span style='color:#c9a8ff'>🤫 без вопросов</span>" : "") +
     (questLine() ? `<br><span class="qline">${questLine()}</span>` : "");
   $("food").innerHTML = FOODS.map(f => `<div class="fi${food[f.key] ? "" : " zero"}" title="${f.hz} ${f.py} — ${f.ru}"><span>${f.icon}</span> <b>${f.hz}</b> ${food[f.key] || 0}</div>`).join("");
@@ -716,6 +716,7 @@ function blockHint(h, b) {
   if (b === ID.farm) { const f = farms[k]; if (!f) return "клик — посадить 竹子 или 苹果"; const st = cropStage(f); return st < 2 ? `растёт ${FOOD[f.kind].icon} ${FOOD[f.kind].hz}…` : `клик — собрать ${FOOD[f.kind].icon} ${FOOD[f.kind].hz}!`; }
   if (b === ID.door || b === ID.doorOpen) return isGateDoor(h) ? "🔒 ворота откроются за урок" : "клик — открыть / закрыть";
   if (b === ID.workbench) return "клик — верстак: крафт 🔨";
+  if (b === ID.furnace) return "клик — печь: плавить 🔥 (песок → стекло)";
   if (b === ID.bed) return isHome(h) ? "🏠 твоя кровать · клик — поспать" : "клик — поспать 😴";
   if (b === ID.hive) return "сломай — будет мёд 🍯 蜂蜜";
   if (b === ID.bamboo) return "сломай — бамбук для панды 🎋";
@@ -733,7 +734,7 @@ function updateLook() {
     w = tg.entity.userData.word; const a = tg.entity.userData.ref, pp = tg.entity.userData.person;
     if (pp) act = personHint(pp);
     else if (tg.entity.userData.skel) act = "клик — ударить ⚔️" + (swordPower() ? "" : " (с мечом 剑 сильнее)");
-    else if (a) act = a.tamed ? (a.sit ? "сидит · клик — 来 «ко мне»" : "твой питомец ❤️ · клик — 坐 «сиди»") : `клик — покормить: любит ${LIKES[a.word.hz].map(k => FOOD[k].icon + FOOD[k].hz).join(" ")}`;
+    else if (a) act = a.baby ? "малыш 🍼 · растёт" : a.tamed ? (breedPartner(a) ? "клик — ❤️ малыш или 坐/来" : a.sit ? "сидит · клик — 来 «ко мне»" : "твой питомец ❤️ · клик — 坐 «сиди»") : `клик — покормить: любит ${LIKES[a.word.hz].map(k => FOOD[k].icon + FOOD[k].hz).join(" ")}`;
   } else if (tg && tg.block) {
     const h = tg.block, b = get(h.x, h.y, h.z);
     w = b === ID.sign ? (signs[keyOf(h.x, h.y, h.z)] || BLOCKS[b]) : BLOCKS[b];
@@ -812,7 +813,7 @@ function useEntity(o) {
   if (o.userData.skel) return hitSkel(o.userData.skel);
   const a = o.userData.ref;
   if (!a) { const w = o.userData.word; if (w) { say(w.hz); toast(`${w.hz} ${w.py} — ${w.ru}`); } return; }
-  if (a.tamed) petClick(a); else feedAnimal(a);
+  if (a.tamed) { if (!petMenu(a)) petClick(a); } else feedAnimal(a);       // petMenu — разведение (breed.js)
 }
 function primary() {                 // клик «Ломаю» / левая кнопка в режиме Майнкрафта
   const tg = target(); if (!tg) { toast("Слишком далеко — подойди ближе"); return; }
@@ -821,7 +822,7 @@ function primary() {                 // клик «Ломаю» / левая к�
   if (b === ID.water) return startFishing(h);
   if (b === ID.farm && !keys.ShiftLeft) return farmClick(h);
   if ((b === ID.door || b === ID.doorOpen) && !keys.ShiftLeft) return toggleDoor(h, b);
-  if ((b === ID.workbench || b === ID.bed) && !keys.ShiftLeft) return useCraftBlock(h, b);
+  if ((b === ID.workbench || b === ID.bed || b === ID.furnace) && !keys.ShiftLeft) return useCraftBlock(h, b);
   breakAt(h, b);
 }
 function secondary() {               // клик «Строю» / правая кнопка
@@ -829,7 +830,7 @@ function secondary() {               // клик «Строю» / правая �
   if (tg.entity) return useEntity(tg.entity);
   const h = tg.block, b = get(h.x, h.y, h.z);
   if (b === ID.door || b === ID.doorOpen) return toggleDoor(h, b);
-  if ((b === ID.workbench || b === ID.bed) && !keys.ShiftLeft) return useCraftBlock(h, b);
+  if ((b === ID.workbench || b === ID.bed || b === ID.furnace) && !keys.ShiftLeft) return useCraftBlock(h, b);
   if (b === ID.water) return placeAt([h.x, h.y, h.z]);
   if (h.prev) placeAt(h.prev);
 }
@@ -887,8 +888,9 @@ function rleDecode(bytes, out) { let o = 0; for (let i = 0; i + 1 < bytes.length
 let started = false;
 function saveData() {
   const p = player.pos;
+  stats.babies = babyRows();                          // малыши (breed.js) — в stats
   return { v: 1, owner: profileOwner(), w: toB64(rleEncode(world)), inv: [...inv], hotbar: [...hotbar], food, stats, playerName,
-    pl: [p.x, p.y, p.z, player.yaw, player.pitch], an: animals.map(a => [a.tamed ? 1 : 0, a.sit ? 1 : 0, +a.g.position.x.toFixed(2), +a.g.position.z.toFixed(2)]),
+    pl: [p.x, p.y, p.z, player.yaw, player.pitch], an: animals.filter(a => !a.born).map(a => [a.tamed ? 1 : 0, a.sit ? 1 : 0, +a.g.position.x.toFixed(2), +a.g.position.z.toFixed(2)]),
     signs, farms, t: Date.now() };
 }
 function saveGame() {
@@ -906,13 +908,14 @@ function loadGame(key) {
   Object.assign(farms, d.farms || {});
   spawnAnimals();
   (d.an || []).forEach((r, i) => { const a = animals[i]; if (!a) return; a.tamed = !!r[0]; a.sit = !!r[1]; a.parts.collar.visible = a.tamed; a.g.position.set(r[2], groundAt(r[2], r[3]), r[3]); });
+  spawnBabies();
   player.pos.set(d.pl[0], d.pl[1], d.pl[2]); player.yaw = d.pl[3]; player.pitch = d.pl[4];
   return true;
 }
 function newWorld() {
   generate((Math.random() * 1e9) | 0);
   inv.fill(0); for (const k in START_INV) inv[ID[k]] = START_INV[k];
-  spawnAnimals(); respawn();
+  spawnAnimals(); spawnBabies(); respawn();
 }
 function saveSettings() { localStorage.setItem(SET_KEY, JSON.stringify({ mode, music: music.on, name: playerName })); }
 addEventListener("pagehide", saveGame);
@@ -1075,7 +1078,7 @@ function loop() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   if (active()) updatePlayer(dt);
   syncCamera();
-  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t); updatePlayerModel(dt); updateSkels(dt, t);
+  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t); updatePlayerModel(dt); updateSkels(dt, t); updateBreed(dt);
   if (active()) { stats.sec = (stats.sec || 0) + dt; bumpToday(true, dt); }
   if ((cropT += dt) > 0.5) { cropT = 0; updateCrops(); }
   clouds.position.x = (t * 0.4) % 40;

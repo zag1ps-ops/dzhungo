@@ -52,7 +52,7 @@ function summary() {
   return {
     lessons: learnedCount(), stars: stats.stars || 0, right: sum(stats.right), wrong: sum(stats.wrong),
     know: WORDS.filter(w => wordStage(w) >= 2).length, learned: WORDS.filter(w => wordStage(w) === 3).length, total: WORDS.length,
-    weak: weakWords().map(w => `${w.hz} ${w.py}`), pets: animals.filter(a => a.tamed).map(a => a.word.hz),
+    weak: weakWords().map(w => `${w.hz} ${w.py}`), pets: animals.filter(a => a.tamed && !a.born).map(a => a.word.hz), born: stats.born || 0,
     met: Object.keys(stats.met || {}).length, metTotal: PEOPLE.length, quests: stats.quests || 0, talks: stats.talks || 0,
     min: Math.round((stats.sec || 0) / 60), today: stats.today, words,
     dict: ALL_WORDS.map(w => [w.hz, w.py, w.ru, w.lesson || 0]),

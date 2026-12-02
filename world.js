@@ -64,6 +64,8 @@ const CV = {
   fence: canvasTex((x, y) => ((x >= 1 && x <= 3) || (x >= 12 && x <= 14) || (y >= 3 && y <= 5) || (y >= 9 && y <= 11)) ? P("#8C6A3E", 0.08) : NONE),
   snow: canvasTex(nz("#F4F7FA", 0.03)),
   // этап 3Б: верстак и кровать
+  furnaceTop: canvasTex((x, y) => (x === 0 || y === 0 || x === 15 || y === 15) ? P("#5E5E60", 0.05) : P("#8A8A8C", 0.1)),
+  furnaceSide: canvasTex((x, y) => (x >= 4 && x <= 11 && y >= 8 && y <= 13) ? (y >= 12 ? P("#F08A2A", 0.15) : y === 11 ? P("#B8461A", 0.1) : P("#1E1E1E", 0.06)) : (y === 7 && x >= 3 && x <= 12) ? P("#5E5E60", 0.05) : P("#8A8A8C", 0.12)),
   wbTop: canvasTex((x, y) => (x % 5 === 0 || y % 5 === 0) ? P("#5A4024", 0.05) : P("#A8834F", 0.07)),
   wbSide: canvasTex((x, y) => y < 3 ? P("#5A4024", 0.06) : (x >= 2 && x <= 3 && y >= 5 && y <= 13) ? P("#9A9A9A", 0.05) : (x >= 9 && x <= 13 && y >= 5 && y <= 6) ? P("#6A6A6A", 0.05) : (x === 11 && y > 6 && y < 13) ? P("#6E5430", 0.05) : P("#9C7B4A", 0.07)),
   bedTop: canvasTex((x, y) => y < 5 ? ((x === 0 || x === 15) ? P("#D8D4CA", 0.03) : P("#F6F4EE", 0.03)) : y === 9 ? P("#F2C230", 0.05) : P("#C8302A", 0.06)),
@@ -116,6 +118,7 @@ const BLOCKS = [null,
   // новые блоки — ТОЛЬКО в конец списка (номера старых блоков хранятся в сохранениях детей)
   { key: "workbench", hz: "工作台", py: "gōngzuòtái", ru: "верстак (нажми — крафт)", mats: mat6(CV.wbSide, CV.wbTop, CV.planks), icon: CV.wbSide },
   { key: "bed",       hz: "床",     py: "chuáng",    ru: "кровать (нажми — поспать)", mats: mat6(CV.bedSide, CV.bedTop, CV.planks), icon: CV.bedTop, see: true, geo: bedGeo },
+  { key: "furnace",   hz: "炉子",   py: "lúzi",      ru: "печь (нажми — плавить)", mats: mat6(CV.furnaceSide, CV.furnaceTop, CV.furnaceTop), icon: CV.furnaceSide },   // этап 3В-3
 ];
 const ID = {}; BLOCKS.forEach((b, i) => { if (b) { ID[b.key] = i; b.id = i; } });
 BLOCKS.forEach(b => { if (b) b.mat = b.mats ? b.mats() : lam(CV[b.key] || b.icon, b.extra || {}); });

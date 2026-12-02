@@ -55,20 +55,28 @@ const RECIPES = [
   { out: { b: "bed" }, n: 1, ins: [{ b: "planks", n: 3 }, { t: "wool", n: 3 }], wb: true },
   { out: { b: "door" }, n: 1, ins: [{ b: "planks", n: 4 }], wb: true },
   { out: { b: "sign" }, n: 1, ins: [{ b: "planks", n: 2 }], wb: true },
+  { out: { b: "furnace" }, n: 1, ins: [{ b: "stone", n: 8 }], wb: true },
+  // в печи 炉子 (fu): плавка
+  { out: { b: "glass" }, n: 4, ins: [{ b: "sand", n: 4 }, { b: "coal", n: 1 }], fu: true },
+  { out: { b: "coal" }, n: 1, ins: [{ b: "log", n: 2 }], fu: true },
+  { out: { b: "path" }, n: 4, ins: [{ b: "stone", n: 4 }, { b: "coal", n: 1 }], fu: true },
 ];
 for (const m of ARMOR_MATS) for (const s of ARMOR_SLOTS) RECIPES.push({ out: { t: m.key + "_" + s.key }, n: 1, ins: s.weapon ? [{ b: m.block, n: s.n }, { b: "planks", n: 1 }] : [{ b: m.block, n: s.n }], wb: true });
 
 const infoOf = it => it.b ? BLOCKS[ID[it.b]] : THINGS[it.t];
 const iconOf = it => it.b ? iconURL[ID[it.b]] : THINGS[it.t].icon;
 const haveOf = it => it.b ? (secretOn() ? Infinity : inv[ID[it.b]]) : thingN(it.t);
-function nearWorkbench(r = 5) {
+function nearBlock(id, r = 5) {
   const px = Math.floor(player.pos.x), py = Math.floor(player.pos.y), pz = Math.floor(player.pos.z);
-  for (let x = px - r; x <= px + r; x++) for (let z = pz - r; z <= pz + r; z++) for (let y = py - 3; y <= py + 3; y++) if (get(x, y, z) === ID.workbench) return true;
+  for (let x = px - r; x <= px + r; x++) for (let z = pz - r; z <= pz + r; z++) for (let y = py - 3; y <= py + 3; y++) if (get(x, y, z) === id) return true;
   return false;
 }
-const canCraft = (r, wbOk) => (!r.wb || wbOk) && r.ins.every(i => haveOf(i) >= i.n);
+const nearWorkbench = () => nearBlock(ID.workbench);
+const wbHere = () => (!!invFrom && invFrom.b !== ID.furnace) || nearWorkbench();      // верстак рядом / открыт с верстака
+const fuHere = () => (!!invFrom && invFrom.b === ID.furnace) || nearBlock(ID.furnace); // печь рядом / открыт с печи
+const canCraft = (r, wbOk, fuOk) => (!r.wb || wbOk) && (!r.fu || fuOk) && r.ins.every(i => haveOf(i) >= i.n);
 function craft(r) {
-  if (!canCraft(r, invFrom || nearWorkbench())) return;
+  if (!canCraft(r, wbHere(), fuHere())) return;
   for (const i of r.ins) { if (i.b) { if (!secretOn()) inv[ID[i.b]] -= i.n; } else addThing(i.t, -i.n); }
   if (r.out.b) inv[ID[r.out.b]] += r.n; else addThing(r.out.t, r.n);
   const o = infoOf(r.out);
@@ -86,7 +94,7 @@ function openInv(from) {
   invFrom = from || null;
   releaseMouse();
   $("chest").classList.add("show");
-  $("chestNote").innerHTML = invFrom ? "🔨 Верстак 工作台 gōngzuòtái — делай вещи!" : `Нажми блок — он встанет в ячейку ${sel + 1} внизу`;
+  $("chestNote").innerHTML = invFrom ? (invFrom.b === ID.furnace ? "🔥 Печь 炉子 lúzi — плавь песок в стекло 玻璃!" : "🔨 Верстак 工作台 gōngzuòtái — делай вещи!") : `Нажми блок — он встанет в ячейку ${sel + 1} внизу`;
   pvStart(); setInvTab("inv");      // вкладки и магазин — outfits.js
 }
 function renderInv() {
@@ -139,20 +147,26 @@ function renderInv() {
   $("armorNote").innerHTML = (armorCount() ? `Броня: +${armorCount()} ❤️ в бою` : "Брони нет") + (swordPower() ? ` · меч +${swordPower()} ⚔️` : "");
   const sk = outfitOf(curOutfit()); $("skinName").innerHTML = `${sk.hz} ${sk.ru.split(" — ")[0]}`;
   // справа: крафт
-  const wbOk = !!invFrom || nearWorkbench(), list = $("craftList"); list.innerHTML = "";
-  $("craftNote").innerHTML = wbOk ? "🔨 Верстак рядом — можно всё" : "Без верстака — только доски и сам верстак. Поставь 工作台 и нажми на него";
-  const rs = RECIPES.map(r => ({ r, ok: canCraft(r, wbOk) })).sort((a, b) => b.ok - a.ok);
+  const wbOk = wbHere(), fuOk = fuHere(), list = $("craftList"); list.innerHTML = "";
+  $("craftNote").innerHTML = (wbOk ? "🔨 Верстак рядом" : "Без верстака — только доски и сам верстак. Поставь 工作台 и нажми на него") +
+    (fuOk ? " · 🔥 печь рядом — можно плавить" : " · 🔥 плавка — у печи 炉子");
+  const rs = RECIPES.map(r => ({ r, ok: canCraft(r, wbOk, fuOk) })).sort((a, b) => b.ok - a.ok);
   for (const { r, ok } of rs) {
     const o = infoOf(r.out), d = document.createElement("button"); d.className = "recipe" + (ok ? "" : " no");
     d.innerHTML = r.ins.map(i => `<span class="ri"><i style="background-image:url(${iconOf(i)})"></i>${i.n}</span>`).join("+") +
-      ` → <span class="ri"><i style="background-image:url(${iconOf(r.out)})"></i>${r.n}</span> <b>${o.hz}</b> <small>${o.ru.replace(/ \(.*\)$/, "")}${r.wb && !wbOk ? " · 🔨" : ""}</small>`;
+      ` → <span class="ri"><i style="background-image:url(${iconOf(r.out)})"></i>${r.n}</span> <b>${o.hz}</b> <small>${o.ru.replace(/ \(.*\)$/, "")}${r.wb && !wbOk ? " · 🔨" : ""}${r.fu ? " · 🔥" : ""}</small>`;
     d.title = `${o.hz} ${o.py} — ${o.ru}`;
-    d.onclick = () => ok ? craft(r) : ($("chestNote").innerHTML = r.wb && !wbOk ? "Это делается на верстаке 工作台 — подойди к нему" : "Не хватает: " + r.ins.filter(i => haveOf(i) < i.n).map(i => `${infoOf(i).hz} ${i.n - haveOf(i)}`).join(", "));
+    d.onclick = () => ok ? craft(r) : ($("chestNote").innerHTML = r.wb && !wbOk ? "Это делается на верстаке 工作台 — подойди к нему" : r.fu && !fuOk ? "Это плавится в печи 炉子 lúzi — сделай её на верстаке (8 камней) и нажми на неё" : "Не хватает: " + r.ins.filter(i => haveOf(i) < i.n).map(i => `${infoOf(i).hz} ${i.n - haveOf(i)}`).join(", "));
     list.appendChild(d);
   }
-  $("takeWb").style.display = invFrom ? "" : "none";
+  const tb = $("takeWb"), fu = invFrom && invFrom.b === ID.furnace;
+  tb.style.display = invFrom && invFrom.x !== undefined ? "" : "none"; tb.textContent = fu ? "🎒 Забрать печь" : "🎒 Забрать верстак";
 }
-$("takeWb").onclick = () => { if (!invFrom) return; const { x, y, z } = invFrom; if (get(x, y, z) === ID.workbench) { setB(x, y, z, 0); inv[ID.workbench]++; rebuild(); updateHud(); toast("🎒 +1 工作台 — верстак в инвентаре"); } invFrom = null; renderInv(); };
+$("takeWb").onclick = () => {
+  if (!invFrom || invFrom.x === undefined) return; const { x, y, z } = invFrom, b = get(x, y, z);
+  if (b === ID.workbench || b === ID.furnace) { setB(x, y, z, 0); inv[b]++; rebuild(); updateHud(); toast(`🎒 +1 ${BLOCKS[b].hz} — ${b === ID.furnace ? "печь" : "верстак"} в инвентаре`); }
+  invFrom = null; renderInv();
+};
 
 // ---------- Фигурка игрока (свой маленький рендер, работает только пока окно открыто) ----------
 let pv = null;
@@ -190,7 +204,7 @@ function pvStart() {
 
 // ---------- Кровать 床 и верстак 工作台 в мире ----------
 function useCraftBlock(h, b) {
-  if (b === ID.workbench) { openInv({ x: h.x, y: h.y, z: h.z }); return; }
+  if (b === ID.workbench || b === ID.furnace) { openInv({ x: h.x, y: h.y, z: h.z, b }); return; }
   const home = isHome(h);
   pickFrom(`床 chuáng — кровать${home ? " 🏠 твой дом" : ""}`, [
     { html: "😴 Поспать — 睡觉 shuìjiào", val: "sleep" },
