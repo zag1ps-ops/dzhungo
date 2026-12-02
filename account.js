@@ -80,7 +80,7 @@ function updateNotes() {
 }
 
 // ---------- шаги стартового экрана ----------
-const STEPS = ["who", "login", "adopt", "setup", "ready"];
+const STEPS = ["who", "login", "teach", "adopt", "setup", "ready"];
 function showStartStep(name) {
   STEPS.forEach(s => { $("step" + s[0].toUpperCase() + s.slice(1)).style.display = s === name ? "" : "none"; });
   if (name === "ready") fillHello();
@@ -104,6 +104,20 @@ $("asStudent").onclick = () => {
 };
 $("asGuest").onclick = () => { draft = { type: "guest", name: playerName || "" }; openSetup(true); };
 $("loginBack").onclick = () => showStartStep("who");
+// учитель: пароль → сразу в игру (гостевой мир этого устройства, все локации открыты)
+function teacherEnter() {
+  setTeacher(true);
+  draft = { type: "guest", name: "Учитель", cn: "老师", cnPy: "lǎoshī", country: "cn" };
+  finishLogin();
+  if ($("stepReady").style.display !== "none") startGame();
+}
+$("asTeacher").onclick = () => { if (teacher) return teacherEnter(); $("tPass2").value = ""; $("teachMsg").textContent = ""; showStartStep("teach"); $("tPass2").focus(); };
+$("teachBtn").onclick = () => {
+  if (hashStr($("tPass2").value) === TEACHER_HASH) return teacherEnter();
+  $("tPass2").value = ""; $("teachMsg").textContent = "Неверный пароль"; $("teachMsg").classList.add("err");
+};
+$("tPass2").addEventListener("keydown", e => { if (e.key === "Enter") $("teachBtn").onclick(); });
+$("teachBack").onclick = () => showStartStep("who");
 $("logoutLink").onclick = () => {
   saveGame(); const done = () => { localStorage.removeItem(PROFILE_KEY); location.reload(); };
   if (isStudent() && SHEET_URL && started) cloudSync().finally(done); else done();
