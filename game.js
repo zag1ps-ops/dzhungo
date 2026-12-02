@@ -122,7 +122,7 @@ let sel = 0;
 const food = { fish: 1, meat: 1, bamboo: 0, honey: 0, apple: 2, baozi: 0, grass: 2 , bone: 0 };
 let stats = { xp: 0, correct: 0, actions: 0, streak: 0, right: {}, wrong: {}, days: {}, tamed: 0, fish: 0, harvest: 0,
   stars: 0, met: {}, placed: {}, quests: 0, talks: 0, quest: null, sec: 0, today: { d: "", r: 0, w: 0, s: 0 } };   // вторая строка — этап 2
-const PLACEABLE = BLOCKS.filter(b => b && !["water", "bedrock", "doorOpen"].includes(b.key)).map(b => b.id);
+const PLACEABLE = BLOCKS.filter(b => b && !["water", "bedrock", "doorOpen", "flag", "bell"].includes(b.key)).map(b => b.id);
 let playerName = "";
 let teacher = localStorage.getItem(TEACH_KEY) === "1";
 
@@ -717,6 +717,8 @@ function blockHint(h, b) {
   if (b === ID.door || b === ID.doorOpen) return isGateDoor(h) ? "🔒 ворота откроются за урок" : "клик — открыть / закрыть";
   if (b === ID.workbench) return "клик — верстак: крафт 🔨";
   if (b === ID.furnace) return "клик — печь: плавить 🔥 (песок → стекло)";
+  if (b === ID.flag) return "клик — задание и точка возврата 🚩";
+  if (b === ID.bell) return "клик — финиш паркура! 🔔";
   if (b === ID.bed) return isHome(h) ? "🏠 твоя кровать · клик — поспать" : "клик — поспать 😴";
   if (b === ID.hive) return "сломай — будет мёд 🍯 蜂蜜";
   if (b === ID.bamboo) return "сломай — бамбук для панды 🎋";
@@ -757,7 +759,7 @@ function updateLook() {
 function isGateDoor(h) { for (const zone in GATES) if (gateDoorCells(zone).some(([x, y, z]) => x === h.x && y === h.y && z === h.z)) return zone; return null; }
 function breakAt(h, b) {
   const { x, y, z } = h;
-  if (BLOCKS[b].noBreak) { toast(b === ID.water ? "Воду не сломать — тут можно рыбачить 🎣" : "Чёрный камень 黑石 не ломается — это дно мира"); return; }
+  if (BLOCKS[b].noBreak) { toast(b === ID.water ? "Воду не сломать — тут можно рыбачить 🎣" : b === ID.bedrock ? "Чёрный камень 黑石 не ломается — это дно мира" : `${BLOCKS[b].hz} ${BLOCKS[b].py} — часть паркура, не ломается`); return; }
   const gz = isGateDoor(h); if (gz && !unlocked(gz)) { toast(lockedMsg(gz)); return; }
   let got = 1, msg = "";
   setB(x, y, z, 0); sndBreak();
@@ -823,6 +825,8 @@ function primary() {                 // клик «Ломаю» / левая к�
   if (b === ID.farm && !keys.ShiftLeft) return farmClick(h);
   if ((b === ID.door || b === ID.doorOpen) && !keys.ShiftLeft) return toggleDoor(h, b);
   if ((b === ID.workbench || b === ID.bed || b === ID.furnace) && !keys.ShiftLeft) return useCraftBlock(h, b);
+  if (b === ID.flag) return useFlag(h);
+  if (b === ID.bell) return useBell();
   breakAt(h, b);
 }
 function secondary() {               // клик «Строю» / правая кнопка
@@ -831,6 +835,8 @@ function secondary() {               // клик «Строю» / правая �
   const h = tg.block, b = get(h.x, h.y, h.z);
   if (b === ID.door || b === ID.doorOpen) return toggleDoor(h, b);
   if ((b === ID.workbench || b === ID.bed || b === ID.furnace) && !keys.ShiftLeft) return useCraftBlock(h, b);
+  if (b === ID.flag) return useFlag(h);
+  if (b === ID.bell) return useBell();
   if (b === ID.water) return placeAt([h.x, h.y, h.z]);
   if (h.prev) placeAt(h.prev);
 }
@@ -906,6 +912,7 @@ function loadGame(key) {
   Object.assign(food, d.food); stats = Object.assign(stats, d.stats); playerName = d.playerName || "";
   for (const k in signs) delete signs[k]; Object.assign(signs, d.signs || {});
   Object.assign(farms, d.farms || {});
+  if (!stats.places) { buildPlaces(ZONES.mountains.lesson <= learnedCount()); stats.places = 1; }   // Аллея славы и паркур — один раз в старый мир (places.js)
   spawnAnimals();
   (d.an || []).forEach((r, i) => { const a = animals[i]; if (!a) return; a.tamed = !!r[0]; a.sit = !!r[1]; a.parts.collar.visible = a.tamed; a.g.position.set(r[2], groundAt(r[2], r[3]), r[3]); });
   spawnBabies();
@@ -916,6 +923,7 @@ function newWorld() {
   generate((Math.random() * 1e9) | 0);
   inv.fill(0); for (const k in START_INV) inv[ID[k]] = START_INV[k];
   spawnAnimals(); spawnBabies(); respawn();
+  stats.places = 1;
 }
 function saveSettings() { localStorage.setItem(SET_KEY, JSON.stringify({ mode, music: music.on, name: playerName })); }
 addEventListener("pagehide", saveGame);
@@ -1078,7 +1086,7 @@ function loop() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   if (active()) updatePlayer(dt);
   syncCamera();
-  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t); updatePlayerModel(dt); updateSkels(dt, t); updateBreed(dt);
+  updateAnimals(dt, t); updateGiant(dt, t); updateFishing(dt, t); updatePeople(dt, t); updatePlayerModel(dt); updateSkels(dt, t); updateBreed(dt); updateParkour();
   if (active()) { stats.sec = (stats.sec || 0) + dt; bumpToday(true, dt); }
   if ((cropT += dt) > 0.5) { cropT = 0; updateCrops(); }
   clouds.position.x = (t * 0.4) % 40;

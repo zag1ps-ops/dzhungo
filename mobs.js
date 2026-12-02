@@ -3,7 +3,7 @@
 // Зависит от: models.js, game.js (player, scene, get, groundAt, unlocked, food…), talk.js (findSpot), craft.js (swordPower, armorCount).
 "use strict";
 
-const SKEL_HOMES = [[86, 32], [78, 56], [14, 22], [40, 12], [60, 16]];   // [x, z]: 2 в бамбуковом лесу, 3 в горах
+const SKEL_HOMES = [[86, 32], [78, 56], [8, 8], [40, 12], [60, 16]];   // [8, 8] — подальше от паркура   // [x, z]: 2 в бамбуковом лесу, 3 в горах
 const SKEL_HP = 3, SKEL_RANGE = 15, SKEL_RELOAD = 2.4, SKEL_RESPAWN = 60;
 const skels = [], arrows = [];
 const BONE = "#E4E2D8";

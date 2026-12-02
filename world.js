@@ -64,6 +64,11 @@ const CV = {
   fence: canvasTex((x, y) => ((x >= 1 && x <= 3) || (x >= 12 && x <= 14) || (y >= 3 && y <= 5) || (y >= 9 && y <= 11)) ? P("#8C6A3E", 0.08) : NONE),
   snow: canvasTex(nz("#F4F7FA", 0.03)),
   // этап 3Б: верстак и кровать
+  lotus: canvasTex((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); return d > 7.4 || (x > 7 && Math.abs(y - 7.5) < 1) ? NONE : Math.hypot(x - 5, y - 5) < 2.2 ? P("#F2A7C3", 0.08) : P("#3F8F3A", 0.1); }),
+  greatwall: canvasTex((x, y) => (y % 4 === 3 || (x + (((y >> 2) & 1) ? 4 : 0)) % 8 === 7) ? P("#7E7666", 0.06) : P("#B3A88E", 0.09)),
+  cloud: canvasTex(nz("#FAFBFF", 0.03)),
+  flag: canvasTex((x, y) => x <= 1 ? P("#6E5430", 0.05) : (y >= 1 && y <= 8 && x <= 14) ? (Math.hypot(x - 5, y - 4) < 1.6 ? "#F2C230" : P("#D2232A", 0.05)) : NONE),
+  bell: canvasTex((x, y) => (y === 3 || y === 12) ? P("#8A5A10", 0.05) : P("#E0A82A", 0.08)),
   furnaceTop: canvasTex((x, y) => (x === 0 || y === 0 || x === 15 || y === 15) ? P("#5E5E60", 0.05) : P("#8A8A8C", 0.1)),
   furnaceSide: canvasTex((x, y) => (x >= 4 && x <= 11 && y >= 8 && y <= 13) ? (y >= 12 ? P("#F08A2A", 0.15) : y === 11 ? P("#B8461A", 0.1) : P("#1E1E1E", 0.06)) : (y === 7 && x >= 3 && x <= 12) ? P("#5E5E60", 0.05) : P("#8A8A8C", 0.12)),
   wbTop: canvasTex((x, y) => (x % 5 === 0 || y % 5 === 0) ? P("#5A4024", 0.05) : P("#A8834F", 0.07)),
@@ -78,6 +83,9 @@ const thinGeo = new T.BoxGeometry(0.32, 1, 0.32);
 const lanternGeo = new T.BoxGeometry(0.62, 0.75, 0.62); lanternGeo.translate(0, 0.08, 0);
 const openDoorGeo = new T.BoxGeometry(0.14, 1, 0.14);
 const bedGeo = new T.BoxGeometry(1, 0.56, 1); bedGeo.translate(0, -0.22, 0);
+const lotusGeo = new T.BoxGeometry(0.94, 0.05, 0.94); lotusGeo.translate(0, 0.4, 0);      // лист лотоса на воде
+const flagGeo = new T.BoxGeometry(0.06, 1, 0.9);
+const bellGeo = new T.BoxGeometry(0.74, 0.85, 0.74); bellGeo.translate(0, -0.07, 0);
 const mat6 = (side, top, bottom) => () => { const s = lam(side); return [s, s, lam(top), lam(bottom || top), s, s]; };
 const cutout = cv => lam(cv, { alphaTest: 0.5, side: T.DoubleSide });
 
@@ -119,6 +127,12 @@ const BLOCKS = [null,
   { key: "workbench", hz: "工作台", py: "gōngzuòtái", ru: "верстак (нажми — крафт)", mats: mat6(CV.wbSide, CV.wbTop, CV.planks), icon: CV.wbSide },
   { key: "bed",       hz: "床",     py: "chuáng",    ru: "кровать (нажми — поспать)", mats: mat6(CV.bedSide, CV.bedTop, CV.planks), icon: CV.bedTop, see: true, geo: bedGeo },
   { key: "furnace",   hz: "炉子",   py: "lúzi",      ru: "печь (нажми — плавить)", mats: mat6(CV.furnaceSide, CV.furnaceTop, CV.furnaceTop), icon: CV.furnaceSide },   // этап 3В-3
+  // этап 3В-4: Аллея славы и паркур (places.js)
+  { key: "lotus",     hz: "荷叶",   py: "héyè",      ru: "лист лотоса",      icon: CV.lotus, see: true, geo: lotusGeo, mats: () => cutout(CV.lotus) },
+  { key: "greatwall", hz: "长城",   py: "Chángchéng", ru: "кирпич Великой стены", icon: CV.greatwall },
+  { key: "cloud",     hz: "云",     py: "yún",       ru: "облако",           icon: CV.cloud },
+  { key: "flag",      hz: "旗子",   py: "qízi",      ru: "флажок (нажми — задание)", icon: CV.flag, see: true, pass: true, noBreak: true, geo: flagGeo, mats: () => cutout(CV.flag) },
+  { key: "bell",      hz: "钟",     py: "zhōng",     ru: "колокол (нажми — финиш!)", icon: CV.bell, see: true, noBreak: true, geo: bellGeo, extra: { emissive: new T.Color("#4a3000") } },
 ];
 const ID = {}; BLOCKS.forEach((b, i) => { if (b) { ID[b.key] = i; b.id = i; } });
 BLOCKS.forEach(b => { if (b) b.mat = b.mats ? b.mats() : lam(CV[b.key] || b.icon, b.extra || {}); });
@@ -237,6 +251,7 @@ function generate(seed) {
   }
   // --- постройки ---
   buildVillage(); buildBorders();
+  buildPlaces(false);              // Аллея славы и паркур (places.js)
 }
 function tree(x, y0, z, hiveChance) {
   const th = 5 + rand(2), top = y0 + th - 1;
@@ -507,4 +522,5 @@ function buildDecor() {
     g.userData = { word: { hz: "石狮子", py: "shí shīzi", ru: "каменный лев — охраняет ворота" } };
     scene.add(g); decorObjs.push(g);
   }
+  fameDecor();                        // статуи Аллеи славы (places.js)
 }
