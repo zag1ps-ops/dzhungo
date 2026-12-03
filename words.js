@@ -42,6 +42,53 @@ const PHRASES = [
   { hz: "他是中国人。", py: "Tā shì Zhōngguó rén.", ru: "Он китаец.",          lesson: 3 },
 ];
 
+// ---------- Слова и фразы от учителя (листы «Новые слова» и «Фразы для диалогов» в Google Таблице) ----------
+// Приходят от скрипта таблицы вместе с прогрессом; хранятся на устройстве, чтобы были сразу при запуске.
+// Урок 4, 5, … — новые уроки (номера без пропусков). Урок 1–3 — дополнительные слова: спрашиваются, но не закрывают уже открытое.
+const EXTRA_KEY = "dzhungo_extra";
+const BASE_LESSONS = Math.max(...WORDS.map(w => w.lesson));
+let EXTRA_BONUS = [], DIALOGS = [];
+const TONE_MARKS = { a: "āáǎà", e: "ēéěè", i: "īíǐì", o: "ōóǒò", u: "ūúǔù", "ü": "ǖǘǚǜ" };
+function toneSyllable(syl) {                       // hao3 → hǎo, lv4 → lǜ, ma5 → ma
+  const m = /^([a-zü:]+)([1-5])$/i.exec(syl); if (!m) return syl;
+  const base = m[1].replace(/u:|v/gi, "ü"), t = +m[2]; if (t === 5) return base;
+  const low = base.toLowerCase();
+  let i = low.search(/[ae]/); if (i < 0) i = low.indexOf("ou");
+  if (i < 0) for (let k = low.length - 1; k >= 0; k--) if ("aeiouü".includes(low[k])) { i = k; break; }
+  if (i < 0) return base;
+  const mark = TONE_MARKS[low[i]][t - 1];
+  return base.slice(0, i) + (base[i] === low[i] ? mark : mark.toUpperCase()) + base.slice(i + 1);
+}
+const toPinyin = s => s.replace(/[a-zü:v]+[1-5]/gi, toneSyllable);
+const cleanText = (s, n) => String(s == null ? "" : s).replace(/[<>&"`\\]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+const HANZI_OK = /^[\u3400-\u9fff\uf900-\ufaff，。！？、：；“”…·!?.,:; ]+$/;
+function useExtra(x) {                              // заменить прежние слова учителя новыми; вернуть, сколько всего
+  for (const A of [WORDS, PHRASES]) for (let i = A.length - 1; i >= 0; i--) if (A[i].ex) A.splice(i, 1);
+  EXTRA_BONUS = []; DIALOGS = [];
+  if (!x || typeof x !== "object") return 0;
+  const ws = (Array.isArray(x.w) ? x.w : []).slice(0, 300).filter(Array.isArray)
+    .map(r => ({ hz: cleanText(r[0], 12), py: toPinyin(cleanText(r[1], 40)), ru: cleanText(r[2], 40), n: parseInt(r[3], 10) || 0 }))
+    .filter(r => HANZI_OK.test(r.hz) && r.py && r.ru);
+  const ds = (Array.isArray(x.d) ? x.d : []).slice(0, 100).filter(Array.isArray)
+    .map(r => ({ q: cleanText(r[0], 30), qpy: toPinyin(cleanText(r[1], 60)), a: cleanText(r[2], 30), apy: toPinyin(cleanText(r[3], 60)), ru: cleanText(r[4], 50), n: parseInt(r[5], 10) || 0 }))
+    .filter(r => HANZI_OK.test(r.q) && HANZI_OK.test(r.a) && r.apy && r.ru);
+  const nums = [...new Set(ws.concat(ds).map(r => r.n).filter(n => n > BASE_LESSONS))].sort((a, b) => a - b);
+  const lessonOf = n => n >= 1 && n <= BASE_LESSONS ? n : BASE_LESSONS + 1 + Math.max(0, nums.indexOf(n));   // без номера — следующий урок
+  const seen = new Set(WORDS.map(w => w.hz)), seenPh = new Set(PHRASES.map(p => p.hz));
+  for (const r of ws) {
+    if (seen.has(r.hz)) continue; seen.add(r.hz);
+    const w = { hz: r.hz, py: r.py, ru: r.ru, lesson: lessonOf(r.n), ex: true };
+    if (w.lesson <= BASE_LESSONS) { w.bonus = true; EXTRA_BONUS.push(w); } else WORDS.push(w);
+  }
+  for (const r of ds) {
+    const lesson = lessonOf(r.n), a = { hz: r.a, py: r.apy, ru: r.ru, lesson, ex: true };
+    DIALOGS.push({ q: { hz: r.q, py: r.qpy }, a, lesson });
+    if (!seenPh.has(a.hz)) { seenPh.add(a.hz); PHRASES.push(a); }
+  }
+  return EXTRA_BONUS.length + WORDS.filter(w => w.ex).length + DIALOGS.length;
+}
+try { useExtra(JSON.parse(localStorage.getItem(EXTRA_KEY) || "null")); } catch (e) { useExtra(null); }
+
 // Пары, которые звучат одинаково: в заданиях «услышь и выбери» их нельзя ставить рядом.
 const SAME_SOUND = [["他", "她"]];
 

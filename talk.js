@@ -159,6 +159,17 @@ function dlgAsk(p) {
     opts: shuffle(all).map(x => ({ text: x.hz, py: x.py, ok: x.hz === a.right.hz })) }, dialogReward);
 }
 
+function dlgCustom(p) {                              // диалог с листа «Фразы для диалогов»
+  const L = lessonNow(), all = DIALOGS.filter(d => d.lesson <= L), cur = all.filter(d => d.lesson === L);
+  if (!all.length) return dlgGreet(p);
+  const from = cur.length && Math.random() < 0.6 ? cur : all, d = from[rint(from.length)];
+  const wrongs = [];
+  for (const x of shuffle(DIALOGS.map(o => o.a).concat(PHRASES)))
+    if (x.hz !== d.a.hz && x.ru !== d.a.ru && !wrongs.some(o => o.hz === x.hz)) wrongs.push(x);
+  openQuiz({ kind: "dlg", word: d.a, title: speakerTitle(p, d.q.hz) + "<br>Что ответить?", prompt: d.q.hz, promptPy: d.q.py, speak: d.q.hz, small: true,
+    opts: optsOf(d.a, wrongs) }, dialogReward);
+}
+
 function introduce(p, then) {
   stats.met = stats.met || {}; stats.met[p.id] = today();
   const line = p.def.teacher ? "你好！我是老师。" : `你好！我叫${p.def.hz}。`;
@@ -177,6 +188,9 @@ function talkTask(p) {
   const L = lessonNow(), opts = [dlgGreet];
   if (L >= 2) opts.push(dlgName, dlgKnowItem, dlgKnowItem, dlgKnowPerson);
   if (L >= 3) opts.push(dlgPronoun, dlgCountry, dlgCountry, dlgAsk);
+  const own = DIALOGS.filter(d => d.lesson <= L);                     // фразы учителя из таблицы
+  if (own.length) opts.push(dlgCustom, dlgCustom);
+  if (own.some(d => d.lesson === L)) opts.push(dlgCustom, dlgCustom, dlgCustom);
   opts[rint(opts.length)](p);
 }
 
@@ -276,6 +290,7 @@ function openBook(tab) {
     for (let n = 1; n <= MAX_LESSON; n++) { const ws = lessonWords(n), k = ws.filter(w => wordStage(w) >= 2).length; html += `<h3>Урок ${n} ${lessonLearned(n) ? "✅" : ""} <small>знаю ${k} из ${ws.length}</small></h3><div class="wgrid">${ws.map(card).join("")}</div>`; }
     html += `<h3>Животные и еда 动物 · 食物</h3><div class="wgrid">${BONUS.map(card).join("")}</div>`;
     html += `<h3>Страны 国 <small>после урока 3</small></h3><div class="wgrid">${COUNTRY_WORDS.map(card).join("")}</div>`;
+    if (EXTRA_BONUS.length) html += `<h3>От учителя 👩‍🏫 <small>дополнительные слова</small></h3><div class="wgrid">${EXTRA_BONUS.map(card).join("")}</div>`;
     html += `<div class="small" style="margin-top:8px">☆☆☆ новое → ★ знакомое → ★★ знаю (3 верных) → ★★★ выучено (5 верных в разные дни). Нажми на слово — услышишь.</div>`;
     box.innerHTML = html;
     box.querySelectorAll(".wcard").forEach(b => b.onclick = () => say(b.dataset.hz));

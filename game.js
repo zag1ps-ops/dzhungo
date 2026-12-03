@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const REACH = 10, QUIZ_EVERY = 3, GIANT_AFTER = 15, GIANT_HP = 15, KNOW = 3;
 const SAVE_KEY = "dzhungo_save_v1", SET_KEY = "dzhungo_settings", TEACH_KEY = "dzhungo_teacher";
 const TEACHER_HASH = 182863525;   // пароль учителя (сообщён автору)
-const MAX_LESSON = Math.max(...WORDS.map(w => w.lesson));
+let MAX_LESSON = Math.max(...WORDS.map(w => w.lesson));            // let: учитель может добавить урок из таблицы (applyExtra)
 
 const ANIMAL_WORDS = [
   { hz: "猫", py: "māo", ru: "кошка", lesson: 0 },
@@ -39,7 +39,7 @@ const COUNTRY_WORDS = [   // страны: Китай, Россия, Белар�
 ];
 const LIKES = { "猫": ["fish"], "狗": ["meat", "bone"], "羊": ["grass"], "小熊猫": ["bamboo"], "熊猫": ["bamboo", "baozi"], "熊": ["honey", "fish"], "龙": ["apple"] };
 const BONUS = ANIMAL_WORDS.concat(FOODS.filter(f => f.key !== "grass" && f.key !== "bone"));
-const ALL_WORDS = WORDS.concat(BONUS, COUNTRY_WORDS);
+let ALL_WORDS = WORDS.concat(BONUS, COUNTRY_WORDS, EXTRA_BONUS);
 
 // =====================================================================
 // 2. Сцена
@@ -142,6 +142,18 @@ function applyGreen(n) {                // пришло из таблицы уч
   const before = learnedCount(); stats.green = n; lastLearned = learnedCount();
   openGates(); updateHud(); saveGame();
   if (n > 0) toast(`👩‍🏫 Учитель дал зелёный свет: уроки 1–${Math.min(n, MAX_LESSON)} засчитаны! ✅` + (learnedCount() > before ? "<br><small>Открылись новые места!</small>" : "") + (greenTo() >= MAX_LESSON ? "<br><small>Обязательных вопросов больше нет — играй спокойно</small>" : "<br><small>Вопросы — только по новым словам</small>"));
+}
+function applyExtra(x) {                            // слова и фразы учителя из таблицы (words.js → useExtra)
+  if (!x || typeof x !== "object") return;
+  const s = JSON.stringify(x); if (s === localStorage.getItem(EXTRA_KEY)) return;
+  try { localStorage.setItem(EXTRA_KEY, s); } catch (e) { /* нет места — применим только сейчас */ }
+  const before = new Set(ALL_WORDS.concat(PHRASES).map(w => w.hz));
+  useExtra(x);
+  MAX_LESSON = Math.max(...WORDS.map(w => w.lesson)); ALL_WORDS = WORDS.concat(BONUS, COUNTRY_WORDS, EXTRA_BONUS);
+  const added = WORDS.concat(EXTRA_BONUS, PHRASES).filter(w => w.ex && !before.has(w.hz)).length;
+  if (!started) return;
+  lastLearned = learnedCount(); openGates(); updateHud(); saveGame();
+  if (added) toast(`👩‍🏫 Учитель добавил новое: ${added} 📖<br><small>Новые слова и фразы — в книге слов и в заданиях</small>`);
 }
 const curLesson = () => Math.min(MAX_LESSON, learnedCount() + 1);
 const unlocked = zone => teacher || ZONES[zone].lesson <= learnedCount();
@@ -416,7 +428,7 @@ const rint = n => Math.floor(Math.random() * n);
 const sameSound = (a, b) => a.py === b.py || SAME_SOUND.some(p => p.includes(a.hz) && p.includes(b.hz));
 function pool() {
   const L = teacher ? MAX_LESSON : curLesson();
-  return WORDS.filter(w => w.lesson <= L).concat(BONUS, L >= 3 && learnedCount() >= 3 ? COUNTRY_WORDS : []);
+  return WORDS.filter(w => w.lesson <= L).concat(BONUS, L >= 3 && learnedCount() >= 3 ? COUNTRY_WORDS : [], EXTRA_BONUS.filter(w => w.lesson <= L));
 }
 function pickWord(pl) {
   const L = curLesson();

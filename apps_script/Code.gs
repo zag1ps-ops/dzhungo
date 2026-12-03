@@ -17,7 +17,9 @@ const MAX_STUDENTS = 40;     // защита от лишних записей: �
 // =========================================================================
 
 const GREEN_HEAD = "Зелёный свет до урока (впишите число: 3 = уроки 1–3 пройдены)";
-const SH = { students: "Ученики", report: "Отчёт", words: "Слова", log: "Журнал", saves: "Сохранения" };
+const SH = { students: "Ученики", report: "Отчёт", words: "Слова", log: "Журнал", saves: "Сохранения", newWords: "Новые слова", dialogs: "Фразы для диалогов" };
+const NEW_WORDS_HEAD = ["Иероглифы", "Пиньинь (можно цифрами: ni3 hao3)", "Перевод", "Урок (4, 5, …)"];
+const DIALOGS_HEAD = ["Житель говорит (иероглифы)", "Пиньинь", "Ответ ребёнка (иероглифы)", "Пиньинь ответа", "Перевод ответа", "Урок (4, 5, …)"];
 const CHUNK = 45000, MAX_CHUNKS = 8;
 const NAME_RE = /^[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё -]{0,19}$/;
 
@@ -103,16 +105,29 @@ function handle(req) {
   const profile = { name: who.name, cn: String(rows[r][2] || ""), cnPy: String(rows[r][3] || ""),
     country: { "Россия": "ru", "Беларусь": "by", "Китай": "cn" }[rows[r][4]] || "" };
 
-  if (req.a === "login") return { ok: true, isNew, profile, green, save: readSave(ss, who) };
-  if (req.a === "profile") return { ok: true, green };
+  const extra = readExtra(ss);              // слова и фразы, которые учитель вписал на листы «Новые слова» и «Фразы для диалогов»
+  if (req.a === "login") return { ok: true, isNew, profile, green, extra, save: readSave(ss, who) };
+  if (req.a === "profile") return { ok: true, green, extra };
   if (req.a === "save") {
     const save = String(req.save || "");
     if (save.length > CHUNK * MAX_CHUNKS || !/^[jz]:/.test(save)) return { ok: false, err: "bad" };
     writeSave(ss, who, save);
     if (req.sum && typeof req.sum === "object") { writeReport(ss, who, profile, req.sum); writeWords(ss, who, req.sum); writeLog(ss, who, req.sum); }
-    return { ok: true, green };
+    return { ok: true, green, extra };
   }
   return { ok: false, err: "bad" };
+}
+
+// ---------- слова и фразы от учителя ----------
+// Только чтение: ученики эти листы не видят и не меняют. Игра сама проверяет и очищает текст.
+function readExtra(ss) {
+  const rows = (title, head, n, max) => {
+    const s = sheet(ss, title, head), last = s.getLastRow();
+    if (last < 2) return [];
+    return s.getRange(2, 1, Math.min(last - 1, max), n).getDisplayValues()
+      .filter(r => String(r[0]).trim()).map(r => r.map(v => String(v).trim().slice(0, 80)));
+  };
+  return { w: rows(SH.newWords, NEW_WORDS_HEAD, 4, 300), d: rows(SH.dialogs, DIALOGS_HEAD, 6, 100) };
 }
 
 // ---------- листы ----------
@@ -154,7 +169,7 @@ function writeReport(ss, who, profile, sum) {
   const pets = Array.isArray(sum.pets) ? sum.pets.slice(0, 20).map(x => cell(x, 6)).join(" ") : "";
   const c = { ru: "Россия", by: "Беларусь", cn: "Китай" }[profile.country] || "";
   s.getRange(r, 3, 1, REPORT_HEAD.length - 2).setValues([[
-    cell(profile.cn, 8), c, new Date(), num(sum.min), num(sum.lessons, 20) + " из 3", num(sum.know, 500) + " из " + total, num(sum.learned, 500) + " из " + total,
+    cell(profile.cn, 8), c, new Date(), num(sum.min), num(sum.lessons, 20) + " из " + (num(sum.maxLesson, 20) || 3), num(sum.know, 500) + " из " + total, num(sum.learned, 500) + " из " + total,
     right, wrong, right + wrong ? Math.round(right * 100 / (right + wrong)) + "%" : "—", weak, pets,
     num(sum.met, 50) + " из " + num(sum.metTotal, 50), num(sum.quests), num(sum.talks), num(sum.stars)]]);
   s.getRange(r, 5).setNumberFormat("dd.MM HH:mm");
