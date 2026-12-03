@@ -951,6 +951,17 @@ setInterval(saveGame, 20000);
 // 18. Управление: мышь (простое / как в Майнкрафте), клавиатура, телефон
 // =====================================================================
 const TOUCH = matchMedia("(pointer: coarse)").matches || ("ontouchstart" in window && navigator.maxTouchPoints > 0);
+// Телефон: игра на весь экран (убирает полосу браузера снизу). Браузер разрешает это только по касанию — пробуем при каждом касании в игре.
+function goFullscreen() {
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!TOUCH || !req || document.fullscreenElement || document.webkitFullscreenElement || !document.body.classList.contains("started")) return;
+  try {
+    const p = req.call(el, { navigationUI: "hide" });
+    const lock = () => { try { const o = screen.orientation; o && o.lock && o.lock("landscape").catch(() => {}); } catch (e) { /* нет — не страшно */ } };
+    if (p && p.then) p.then(lock, () => {}); else lock();
+  } catch (e) { /* браузер не умеет — играем как есть */ }
+}
+addEventListener("pointerdown", goFullscreen, true);
 const cv = renderer.domElement;
 let mode = "simple", locked = false, drag = null, tool = "break";
 const OVERLAYS = ["start", "pause", "end", "pick", "chest", "quiz", "book"];

@@ -1,0 +1,9 @@
+{
+  "name": "中国 Zhōngguó — учим китайский",
+  "short_name": "中国",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#8DB4DE"
+}

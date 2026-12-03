@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#8DB4DE">
 <title>中国 Zhōngguó — Китай · учим китайский</title>
 <style>
@@ -77,6 +79,15 @@
   body.touch #moreBtn { width: min(46px, calc((100vw - 76px) / 10 + 6px)); margin-left: 2px; font-size: 20px; }
   body.touch #stats { font-size: 13px; }
   body.touch .fi { font-size: 12px; }
+  /* телефон лёжа (низкий экран): джойстик и прыжок — в нижних углах, ряд блоков между ними, как в Minecraft */
+  @media (orientation: landscape) and (max-height: 520px) {
+    body.touch #joy { left: 14px; bottom: 12px; width: 112px; height: 112px; }
+    body.touch #joyKnob { width: 50px; height: 50px; }
+    body.touch #jumpBtn { right: 16px; bottom: 16px; width: 68px; height: 68px; font-size: 26px; }
+    body.touch .slot { width: min(40px, calc((100vw - 316px) / 10.8)); height: min(40px, calc((100vw - 316px) / 10.8)); }
+    body.touch #moreBtn { width: min(46px, calc((100vw - 316px) / 10.8 + 6px)); }
+    body.touch #food { max-height: calc(100% - 160px); overflow: hidden; }
+  }
 
   #quiz .panel { width: 580px; max-width: 94vw; text-align: center; }
   #quiz.boss { align-items: flex-end; padding-bottom: 96px; background: rgba(0,0,0,0.1); }
@@ -373,19 +384,19 @@
 <div id="end" class="overlay"><div class="panel"><h1 id="endTitle"></h1><div id="endText" style="font-size:18px;margin-bottom:14px;line-height:1.5"></div><button class="btn red" id="endBtn">Играть дальше</button></div></div>
 
 <script src="lib/three.min.js"></script>
-<script src="config.js?v=0.9.3"></script>
-<script src="words.js?v=0.9.3"></script>
-<script src="models.js?v=0.9.3"></script>
-<script src="people.js?v=0.9.3"></script>
-<script src="names.js?v=0.9.3"></script>
-<script src="world.js?v=0.9.3"></script>
-<script src="game.js?v=0.9.3"></script>
-<script src="talk.js?v=0.9.3"></script>
-<script src="craft.js?v=0.9.3"></script>
-<script src="outfits.js?v=0.9.3"></script>
-<script src="mobs.js?v=0.9.3"></script>
-<script src="breed.js?v=0.9.3"></script>
-<script src="places.js?v=0.9.3"></script>
-<script src="account.js?v=0.9.3"></script>
+<script src="config.js?v=0.9.4"></script>
+<script src="words.js?v=0.9.4"></script>
+<script src="models.js?v=0.9.4"></script>
+<script src="people.js?v=0.9.4"></script>
+<script src="names.js?v=0.9.4"></script>
+<script src="world.js?v=0.9.4"></script>
+<script src="game.js?v=0.9.4"></script>
+<script src="talk.js?v=0.9.4"></script>
+<script src="craft.js?v=0.9.4"></script>
+<script src="outfits.js?v=0.9.4"></script>
+<script src="mobs.js?v=0.9.4"></script>
+<script src="breed.js?v=0.9.4"></script>
+<script src="places.js?v=0.9.4"></script>
+<script src="account.js?v=0.9.4"></script>
 </body>
 </html>
