@@ -182,6 +182,7 @@ function checkLessons() {
 // =====================================================================
 const player = { pos: new T.Vector3(SPAWN.x, GY, SPAWN.z), vel: new T.Vector3(), yaw: 0, pitch: -0.3, onGround: false };
 const keys = {}, joy = { x: 0, y: 0 };
+const touchFlight = { on: false, up: null, down: null, last: null };
 function collides(p) {
   const r = 0.3;
   if (p.x < r || p.z < r || p.x > W - r || p.z > W - r) return true;
@@ -208,8 +209,13 @@ function updatePlayer(dt) {
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
   player.vel.x = (-sin * f + cos * s) * speed; player.vel.z = (-cos * f - sin * s) * speed;
   if (player.kb) { player.vel.x += player.kb.x; player.vel.z += player.kb.z; const k = Math.max(0, 1 - 6 * dt); player.kb.x *= k; player.kb.z *= k; }   // толчок стрелы (mobs.js)
-  player.vel.y -= (inWater ? 8 : 24) * dt; player.vel.y = Math.max(player.vel.y, inWater ? -2.5 : -30);
-  if (keys.Space && (player.onGround || inWater)) { player.vel.y = inWater ? 3.5 : 8; player.onGround = false; }
+  if (touchFlight.on) {
+    player.vel.y = ((touchFlight.up !== null ? 1 : 0) - (touchFlight.down !== null ? 1 : 0)) * 6;
+    if (player.pos.y + player.vel.y * dt > H + 12 && player.vel.y > 0) player.vel.y = 0;
+  } else {
+    player.vel.y -= (inWater ? 8 : 24) * dt; player.vel.y = Math.max(player.vel.y, inWater ? -2.5 : -30);
+    if ((keys.Space || touchFlight.up !== null) && (player.onGround || inWater)) { player.vel.y = inWater ? 3.5 : 8; player.onGround = false; }
+  }
   const p = player.pos;
   for (const ax of ["x", "z", "y"]) {
     const old = p[ax]; p[ax] += player.vel[ax] * dt;
@@ -220,7 +226,7 @@ function updatePlayer(dt) {
     if (collides(p)) {
       p[ax] = old;
       if (ax === "y") { if (player.vel.y < 0) player.onGround = true; player.vel.y = 0; }
-      else if (player.onGround && Math.abs(player.vel[ax]) > 0.5) {          // автопрыжок на 1 блок, как в Майнкрафте
+      else if (!touchFlight.on && player.onGround && Math.abs(player.vel[ax]) > 0.5) {          // автопрыжок на 1 блок, как в Майнкрафте
         const t = p.clone(); t[ax] += Math.sign(player.vel[ax]) * 0.35; t.y += 1.05;
         if (!collides(t)) { player.vel.y = 8; player.onGround = false; }
       }
@@ -231,6 +237,8 @@ function updatePlayer(dt) {
   if (zn !== curZone) { curZone = zn; toast(`${ZONES[zn].ru} <b>${ZONES[zn].hz}</b> ${ZONES[zn].py}`); updateHud(); }
 }
 function respawn() {
+  if (touchFlight.on) setTouchFlight(false);
+  resetFlightInput();
   const b = bedSpot();             // своя кровать 床 — дом (craft.js)
   if (b) player.pos.set(b[0], b[1] + 0.01, b[2]); else player.pos.set(SPAWN.x, groundAt(SPAWN.x, SPAWN.z) + 0.01, SPAWN.z);
   player.vel.set(0, 0, 0);
@@ -980,7 +988,7 @@ const OVERLAYS = ["start", "pause", "end", "pick", "chest", "quiz", "book"];
 const overlayOpen = () => OVERLAYS.some(id => $(id).classList.contains("show"));
 function active() { return started && !overlayOpen() && (mode === "simple" || locked); }
 function lock() { if (mode === "mc" && cv.requestPointerLock && !overlayOpen()) cv.requestPointerLock(); }
-function releaseMouse() { if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; joyReset(); }
+function releaseMouse() { if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; joyReset(); resetFlightInput(); }
 function setPause(on) { $("pause").classList.toggle("show", on); if (on) { releaseMouse(); renderSecret(); $("homeBtn").style.display = bedSpot() ? "" : "none"; saveGame(); cloudSync(); } }
 document.addEventListener("pointerlockchange", () => {
   locked = document.pointerLockElement === cv;
@@ -1039,7 +1047,7 @@ addEventListener("pointermove", e => {
   if (!drag || drag.id !== e.pointerId) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > (e.pointerType === "mouse" ? 6 : 12)) drag.moved = true;
   if (drag.moved) {
-    const k = e.pointerType === "mouse" ? 0.005 : 0.007;
+    const k = e.pointerType === "mouse" ? 0.005 : e.pointerType === "touch" ? -0.007 : 0.007;
     player.yaw += (e.clientX - drag.lx) * k; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + (e.clientY - drag.ly) * k));
   }
   drag.lx = e.clientX; drag.ly = e.clientY;
@@ -1112,7 +1120,7 @@ document.addEventListener("keydown", e => {
   if (e.code === "KeyB") setTool(tool === "build" ? "break" : "build");
 });
 document.addEventListener("keyup", e => { keys[e.code] = false; });
-addEventListener("blur", () => { for (const k in keys) keys[k] = false; drag = null; joyReset(); });
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; drag = null; joyReset(); resetFlightInput(); });
 
 // --- джойстик и кнопки для телефона/планшета ---
 const joyEl = $("joy"), knob = $("joyKnob");
@@ -1127,9 +1135,55 @@ function joyMove(e) {
 joyEl.addEventListener("pointerdown", e => { joyId = e.pointerId; joyEl.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
 joyEl.addEventListener("pointermove", e => { if (e.pointerId === joyId) joyMove(e); });
 joyEl.addEventListener("pointerup", joyReset); joyEl.addEventListener("pointercancel", joyReset);
-const jumpBtn = $("jumpBtn");
-jumpBtn.addEventListener("pointerdown", e => { keys.Space = true; e.preventDefault(); });
-for (const ev of ["pointerup", "pointercancel", "pointerleave"]) jumpBtn.addEventListener(ev, () => { keys.Space = false; });
+const jumpBtn = $("jumpBtn"), descendBtn = $("descendBtn");
+const FLIGHT_TAP_MS = 300;
+function resetFlightInput() {
+  touchFlight.up = touchFlight.down = touchFlight.last = null;
+}
+function setTouchFlight(on) {
+  touchFlight.on = on;
+  player.vel.y = 0;
+  player.onGround = false;
+  descendBtn.disabled = !on;
+  jumpBtn.setAttribute("aria-label", on ? "Подъём, два касания — завершить полёт" : "Прыжок, два касания — включить полёт");
+  $("touchUI").classList.toggle("flying", on);
+}
+function bindFlightButton(btn, dir) {
+  let began = 0, toggled = false;
+  btn.addEventListener("pointerdown", e => {
+    if (!active()) return;
+    if (e.pointerType !== "touch") {
+      if (dir === "up") { keys.Space = true; e.preventDefault(); }
+      return;
+    }
+    const now = performance.now(), last = touchFlight.last;
+    if (touchFlight[dir] !== null || (dir === "down" && !touchFlight.on)) return;
+    touchFlight.last = null;
+    began = now;
+    toggled = last !== null && last.dir === dir && now - last.at <= FLIGHT_TAP_MS;
+    if (toggled) {
+      setTouchFlight(!touchFlight.on);
+      if (!touchFlight.on) { e.preventDefault(); return; }
+    }
+    touchFlight[dir] = e.pointerId;
+    btn.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  const end = (e, mayTap) => {
+    if (e.pointerType !== "touch") { if (dir === "up") keys.Space = false; return; }
+    if (touchFlight[dir] !== e.pointerId) return;
+    touchFlight[dir] = null;
+    const now = performance.now();
+    if (mayTap && !toggled && active() && now - began <= FLIGHT_TAP_MS) touchFlight.last = { dir, at: now };
+  };
+  btn.addEventListener("pointerup", e => end(e, true));
+  for (const ev of ["pointercancel", "lostpointercapture", "pointerleave"]) btn.addEventListener(ev, e => {
+    if (ev !== "pointerleave" || e.pointerType !== "touch") end(e, false);
+  });
+}
+bindFlightButton(jumpBtn, "up");
+bindFlightButton(descendBtn, "down");
+document.addEventListener("visibilitychange", () => { if (document.hidden) resetFlightInput(); });
 
 // =====================================================================
 // 19. Запуск и главный цикл

@@ -67,7 +67,10 @@
   body.touch.started #touchUI { display: block; }
   #joy { position: absolute; left: 22px; bottom: 96px; width: 132px; height: 132px; border-radius: 50%; background: rgba(255,255,255,0.15); border: 3px solid rgba(255,255,255,0.45); z-index: 5; touch-action: none; }
   #joyKnob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,0.6); transform: translate(-50%,-50%); pointer-events: none; }
-  #jumpBtn { position: absolute; right: 24px; bottom: 110px; width: 78px; height: 78px; border-radius: 50%; font-size: 30px; padding: 0; z-index: 5; touch-action: none; }
+  #flightBtns { position: absolute; right: 24px; bottom: 110px; z-index: 5; display: grid; gap: 8px; }
+  #jumpBtn, #descendBtn { width: 68px; height: 68px; border-radius: 50%; font-size: 28px; padding: 0; touch-action: none; }
+  #descendBtn:disabled { opacity: .48; }
+  #touchUI.flying #jumpBtn { background: #3B8C2A; }
   body.touch #toolBtn { display: none !important; }        /* телефон: касание — поставить, держать — сломать */
   #holdRing { position: fixed; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; pointer-events: none; z-index: 6; display: none;
     background: conic-gradient(rgba(255,255,255,0.9) var(--p, 0%), rgba(0,0,0,0.25) 0); -webkit-mask: radial-gradient(circle, transparent 19px, #000 20px); mask: radial-gradient(circle, transparent 19px, #000 20px); }
@@ -83,7 +86,8 @@
   @media (orientation: landscape) and (max-height: 520px) {
     body.touch #joy { left: 14px; bottom: 12px; width: 112px; height: 112px; }
     body.touch #joyKnob { width: 50px; height: 50px; }
-    body.touch #jumpBtn { right: 16px; bottom: 16px; width: 68px; height: 68px; font-size: 26px; }
+    body.touch #flightBtns { right: 16px; bottom: 16px; gap: 6px; }
+    body.touch #jumpBtn, body.touch #descendBtn { width: 56px; height: 56px; font-size: 24px; }
     body.touch .slot { width: min(40px, calc((100vw - 316px) / 10.8)); height: min(40px, calc((100vw - 316px) / 10.8)); }
     body.touch #moreBtn { width: min(46px, calc((100vw - 316px) / 10.8 + 6px)); }
     body.touch #food { max-height: calc(100% - 160px); overflow: hidden; }
@@ -265,7 +269,10 @@
 <div id="hud"><div id="xp"><div id="xpfill"></div><div id="lvl">1</div></div><div id="barRow"><div id="bar"></div><button id="moreBtn" title="Инвентарь, броня, крафт (E)">⋯</button></div></div>
 <div id="touchUI">
   <div id="joy"><div id="joyKnob"></div></div>
-  <button class="btn" id="jumpBtn">⤒</button>
+  <div id="flightBtns">
+    <button class="btn" id="jumpBtn" aria-label="Прыжок, два касания — включить полёт">↑</button>
+    <button class="btn" id="descendBtn" aria-label="Снижение, два касания — завершить полёт" disabled>↓</button>
+  </div>
 </div>
 
 <div id="start" class="overlay show"><div class="panel">
@@ -390,7 +397,7 @@
 <script src="people.js?v=0.9.5"></script>
 <script src="names.js?v=0.9.5"></script>
 <script src="world.js?v=0.9.5"></script>
-<script src="game.js?v=0.9.5"></script>
+<script src="game.js?v=0.9.6"></script>
 <script src="talk.js?v=0.9.5"></script>
 <script src="craft.js?v=0.9.5"></script>
 <script src="outfits.js?v=0.9.5"></script>
